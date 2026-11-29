@@ -11,7 +11,7 @@ Le démon `meshd` (étape 4) reprendra la logique d'`iotd` ([meta-iot-gateway](h
 | Étape | Contenu | État |
 | --- | --- | --- |
 | 0 | Couche, image principale et variante de développement, build reproductible | Terminée (29/11/2026) |
-| 1 | Plusieurs nœuds QEMU reliés en losange | Prévue |
+| 1 | Plusieurs nœuds QEMU reliés en losange | Terminée (29/11/2026) |
 | 2 | Maillage BATMAN-adv | Prévue |
 | 3 | Adressage et découverte sans serveur (mDNS) | Prévue |
 | 4 | Démon meshd en C++ / Qt, échanges pair à pair | Prévue |
@@ -27,8 +27,12 @@ meta-mesh-node/
 ├── conf/layer.conf                  # dépend de core, meta-oe, meta-networking
 ├── recipes-core/images/
 │   ├── mesh-node-image.bb           # image principale, sans options de développement
-│   └── mesh-node-image-dev.bb       # même image + root sans mot de passe + SSH (dropbear)
-└── scripts/build.sh                 # sources figées, configuration et build
+│   └── mesh-node-image-dev.bb       # même image + root sans mot de passe + SSH (dropbear) + iproute2
+├── recipes-core/node-identity/      # nom d'hôte et identifiant déduits de la MAC de maillage
+└── scripts/
+    ├── build.sh                     # sources figées, configuration et build
+    ├── run-node.sh                  # lance un nœud QEMU et ses liens
+    └── topology.sh                  # lance les quatre nœuds en losange dans tmux
 ```
 
 - **`mesh-node-image`** : système minimal (base de `core-image-minimal`), compte root verrouillé, pas de serveur SSH. La recette **refuse** les options qui ouvrent l'accès root (`empty-root-password`, `allow-empty-password`, `allow-root-login`, `serial-autologin-root`), même si elles arrivent par `EXTRA_IMAGE_FEATURES` dans `local.conf` : l'image est alors ignorée, avec un message clair.
@@ -92,12 +96,46 @@ ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127
 | Démarrage de la variante -dev | Connexion root, `systemctl is-system-running` | `running` ; `dropbear.socket` actif ; Poky 6.0.5 (wrynose) |
 | SSH | `ssh -p 2222 root@127.0.0.1 'uname -r'` | `6.18.59-yocto-standard` |
 
+## Banc de test : quatre nœuds en losange
+
+```
+         node-2 (B)
+        /          \
+node-1 (A)        node-3 (C)
+        \          /
+         node-4 (D)
+```
+
+- Chaque nœud est une machine QEMU démarrée depuis la même image, en mode `snapshot`.
+- Chaque trait est un lien Ethernet point à point : un tunnel UDP sur `127.0.0.1` (`-netdev dgram`). Il n'y a pas de connexion à maintenir, donc un nœud peut s'arrêter et redémarrer dans n'importe quel ordre.
+- Une carte de maillage `e1000` par voisin, de MAC `02:00:00:00:<id>:<voisin>`, et une carte d'administration `virtio` (slirp), avec SSH sur le port `2200 + id` du PC.
+- Au démarrage, le service `node-identity` lit la MAC de maillage et en déduit le nom `node-<id>` et le fichier `/run/node-identity/env`.
+
+```bash
+./scripts/topology.sh          # lance les 4 nœuds dans la session tmux "mesh"
+tmux attach -t mesh            # Ctrl+B puis 0 à 3 pour changer de nœud, Ctrl+B d pour sortir
+./scripts/topology.sh stop     # arrête tout
+./scripts/run-node.sh 1 2 4    # ou un seul nœud : id 1, voisins 2 et 4
+```
+
+## Tests de l'étape 1 (29/11/2026)
+
+| Test | Action | Résultat |
+| --- | --- | --- |
+| Noms | `ssh -p 220N root@127.0.0.1 hostname`, pour N de 1 à 4 | `node-1` à `node-4` |
+| Identité | `journalctl -u node-identity` sur node-1 | `Identité : node-1 (carte eth1, MAC 02:00:00:00:01:02)` |
+| Voisins directs | ping lien-local de node-1 vers B et vers D | 3/3 réponses (4 à 12 ms) |
+| Pas de lien A–C | ping lien-local de node-1 vers C, par B et par D | 0/3 (100 % de pertes) : il faut un relais, c'est l'objet de l'étape 2 |
+
 ## Limites
 
 - Tout est simulé sous QEMU, sur un seul PC : pas de radio ni de matériel réel pour l'instant.
 - Poky est une distribution de référence, pas de production : un produit aurait sa propre distribution.
 - L'image principale n'a encore aucun compte utilisable : le durcissement complet (utilisateur dédié, pare-feu, services retirés) arrive à l'étape 6.
 - Testé uniquement sous Ubuntu 24.04 / WSL2.
+- Pas de KVM sur ce PC (virtualisation imbriquée indisponible sous WSL2) : les nœuds sont émulés et démarrent en 1 à 2 minutes.
+- Les liens sont des tunnels UDP locaux, sans pertes ni latence réalistes (elles seront simulées avec netem à l'étape 7).
+- Une image démarrée sans carte de maillage n'a pas d'identité : `node-identity` échoue volontairement, ce qui se voit dans `systemctl --failed`.
 
 ## Licence
 
