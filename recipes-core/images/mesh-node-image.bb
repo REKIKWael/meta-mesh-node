@@ -5,6 +5,7 @@ LICENSE = "MIT"
 # Les étapes suivantes ajoutent le maillage, la découverte et meshd.
 IMAGE_INSTALL = " \
     packagegroup-core-boot \
+    node-identity \
     ${CORE_IMAGE_EXTRA_INSTALL} \
 "
 
@@ -26,3 +27,5 @@ python () {
         raise bb.parse.SkipRecipe("options de développement interdites dans l'image principale : %s "
                                   "(elles vont dans mesh-node-image-dev)" % " ".join(sorted(found)))
 }
+#Outils réseau complets pour le diagnostic (ip -br, ip -d link...)
+IMAGE_INSTALL += "iproute2"

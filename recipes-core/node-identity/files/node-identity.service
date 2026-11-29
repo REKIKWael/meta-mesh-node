@@ -1,0 +1,14 @@
+[Unit]
+Description=Identité du nœud (nom d'hôte et identifiant d'après la MAC de maillage)
+DefaultDependencies=no
+Before=sysinit.target network-pre.target systemd-networkd.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=@SBINDIR@/node-identity
+
+[Install]
+WantedBy=sysinit.target
+
