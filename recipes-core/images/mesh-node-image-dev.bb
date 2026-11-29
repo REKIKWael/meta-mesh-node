@@ -1,6 +1,9 @@
 # Variante de développement : la même image, plus un accès root facile.
 require mesh-node-image.bb
 
+# Lève le refus posé par l'image principale
+MESH_FORBIDDEN_FEATURES = ""
+
 SUMMARY = "Mesh node image, development variant: root without password, SSH (dropbear)"
 
 # Root sans mot de passe (console et SSH) et serveur SSH dropbear.
