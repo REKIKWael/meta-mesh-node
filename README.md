@@ -101,4 +101,4 @@ ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127
 
 ## Licence
 
-MIT, voir [LICENSE](LICENSE).# meta-mesh-node
+MIT, voir [LICENSE](LICENSE).

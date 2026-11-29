@@ -10,14 +10,15 @@
 # Le script peut être relancé : il ne refait que ce qui manque.
 set -e
 
-# Commits figés : la release yocto-6.0.4 du 30 septembre 2026.
+# Commits figés : haut des branches LTS au 20 novembre 2026
+# (release yocto-6.0.4 + correctifs, dont sécurité).
 # Un tag peut être déplacé, un SHA non : on fige donc par SHA.
 BITBAKE_BRANCH=2.18     # version de BitBake associée à wrynose
 YOCTO_BRANCH=wrynose    # branche LTS d'OpenEmbedded-Core et des couches
 BITBAKE_REV=6e260eb6ab1631607ea414d9ff8ede1155faa5d9    # branche 2.18 au 07/10/2026
 OECORE_REV=16a03ed6c2db2fa1d7edac4f288a74958a00eb9f     # branche wrynose au 20/11/2026
 META_YOCTO_REV=e941c69844c28fc40c4f149251f7281207525abe # branche wrynose au 20/11/2026
-META_OE_REV=c0fcd7cca3760ef24e087ac4a31b8f357cb204da    # branche wrynose au 20/11/2026
+META_OE_REV=c0fcd7cca3760ef24e087ac4a31b8f357cb204da    # branche wrynose au 09/11/2026
 
 IMAGES="mesh-node-image mesh-node-image-dev"
 LAYER_DIR=$(cd "$(dirname "$0")/.." && pwd)
