@@ -27,5 +27,3 @@ python () {
         raise bb.parse.SkipRecipe("options de développement interdites dans l'image principale : %s "
                                   "(elles vont dans mesh-node-image-dev)" % " ".join(sorted(found)))
 }
-#Outils réseau complets pour le diagnostic (ip -br, ip -d link...)
-IMAGE_INSTALL += "iproute2"

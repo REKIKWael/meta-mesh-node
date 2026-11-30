@@ -14,3 +14,6 @@ IMAGE_FEATURES += " \
     allow-root-login \
     ssh-server-dropbear \
 "
+
+# Outils de diagnostic : réseau complet (ip -br, ip -d link...) et maillage (batctl)
+IMAGE_INSTALL += "iproute2 batctl"
