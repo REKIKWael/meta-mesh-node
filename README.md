@@ -12,7 +12,7 @@ Le démon `meshd` (étape 4) reprendra la logique d'`iotd` ([meta-iot-gateway](h
 | --- | --- | --- |
 | 0 | Couche, image principale et variante de développement, build reproductible | Terminée (29/11/2026) |
 | 1 | Plusieurs nœuds QEMU reliés en losange | Terminée (29/11/2026) |
-| 2 | Maillage BATMAN-adv | Prévue |
+| 2 | Maillage BATMAN-adv | Terminée (30/11/2026) |
 | 3 | Adressage et découverte sans serveur (mDNS) | Prévue |
 | 4 | Démon meshd en C++ / Qt, échanges pair à pair | Prévue |
 | 5 | Switch logiciel, VLAN et routage | Prévue |
@@ -27,8 +27,12 @@ meta-mesh-node/
 ├── conf/layer.conf                  # dépend de core, meta-oe, meta-networking
 ├── recipes-core/images/
 │   ├── mesh-node-image.bb           # image principale, sans options de développement
-│   └── mesh-node-image-dev.bb       # même image + root sans mot de passe + SSH (dropbear) + iproute2
+│   └── mesh-node-image-dev.bb       # même image + root sans mot de passe + SSH (dropbear) + iproute2 + batctl
 ├── recipes-core/node-identity/      # nom d'hôte et identifiant déduits de la MAC de maillage
+├── recipes-kernel/linux/            # fragment mesh.cfg : BATMAN-adv, bridge/VLAN, nftables, MACsec, netem
+├── recipes-networking/
+│   ├── batctl/                      # outil d'administration de BATMAN-adv (2025.4)
+│   └── mesh-network-config/         # bat0 et cartes de maillage configurées par systemd-networkd
 └── scripts/
     ├── build.sh                     # sources figées, configuration et build
     ├── run-node.sh                  # lance un nœud QEMU et ses liens
@@ -127,6 +131,32 @@ tmux attach -t mesh            # Ctrl+B puis 0 à 3 pour changer de nœud, Ctrl+
 | Voisins directs | ping lien-local de node-1 vers B et vers D | 3/3 réponses (4 à 12 ms) |
 | Pas de lien A–C | ping lien-local de node-1 vers C, par B et par D | 0/3 (100 % de pertes) : il faut un relais, c'est l'objet de l'étape 2 |
 
+## Maillage BATMAN-adv (étape 2)
+
+- **Noyau** : le fragment `recipes-kernel/linux/files/mesh.cfg` intègre au noyau (`=y`) BATMAN-adv et les options des étapes suivantes (bridge et VLAN, nftables, MACsec, netem), pour ne recompiler le noyau qu'une fois. Le bridge est intégré lui aussi : avec `BRIDGE=m` et `BATMAN_ADV=y`, le Kconfig de BATMAN-adv désactiverait son optimisation multicast.
+- **batctl 2025.4** : version alignée sur BATMAN-adv du noyau 6.18 (`/sys/module/batman_adv/version`), recette écrite dans cette couche (absente d'oe-core et de meta-openembedded pour wrynose).
+- **systemd-networkd** : `50-bat0.netdev` crée `bat0` (algorithme BATMAN IV) ; `50-mesh-link.network` rattache les cartes `e1000` à `bat0`, sans adresse IP, avec un MTU de 1532 (valeur conseillée par le noyau pour l'en-tête BATMAN-adv) ; `50-bat0.network` ne donne pour l'instant qu'une adresse IPv6 lien-local à `bat0`. Le préfixe `50-` passe avant le `71-default.network` généré par `ip=dhcp`.
+
+```bash
+batctl n          # voisins directs
+batctl o          # tous les nœuds connus et le meilleur prochain saut (*) vers chacun
+batctl tr <MAC>   # chemin suivi vers un nœud
+```
+
+## Tests de l'étape 2 (30/11/2026)
+
+| Test | Action | Résultat |
+| --- | --- | --- |
+| Options du noyau | `kernel_configcheck`, puis lecture du `.config` | 12 options sur 15 intégrées ; `NF_CONNTRACK`, `NFT_CT` et `NFT_REJECT` restent en module (redéfinies par un autre fragment de linux-yocto, à traiter à l'étape 5) |
+| Support dans le noyau | `ip link add … type batadv`, `bridge vlan_filtering 1`, `macsec` | Les trois types d'interface sont créés ; BATMAN-adv 2025.4 |
+| batctl | `batctl -v` | `batctl 2025.4 [batman-adv: 2025.4]` |
+| Configuration automatique | `networkctl` sur les 4 nœuds | cartes de maillage `enslaved configured`, `bat0` `degraded configured` (lien-local seulement) |
+| Voisins | `batctl n` sur les 4 nœuds | 2 voisins chacun, ceux du losange |
+| Relais | `batctl tr` de A vers C | 2 sauts : B, puis C ; chemin de secours par D connu (`batctl o`) |
+| Panne d'un relais | `batctl ping -i 0.2 -c 300` de A vers C, arrêt brutal du relais B au bout de 10 s | 1 paquet perdu sur 300 (coupure d'environ 0,2 s, à la résolution du test) ; le chemin repasse par D |
+
+Pourquoi la bascule est si rapide : à chaque message de C (toutes les secondes) reçu par D, BATMAN IV inscrit un 0 dans la fenêtre de qualité des autres voisins pour C, c'est-à-dire B (fenêtre de 5 valeurs, `bat_iv_ogm.c`). La qualité du chemin par B passe donc sous celle du chemin par D dès le message suivant de C.
+
 ## Limites
 
 - Tout est simulé sous QEMU, sur un seul PC : pas de radio ni de matériel réel pour l'instant.
@@ -136,6 +166,7 @@ tmux attach -t mesh            # Ctrl+B puis 0 à 3 pour changer de nœud, Ctrl+
 - Pas de KVM sur ce PC (virtualisation imbriquée indisponible sous WSL2) : les nœuds sont émulés et démarrent en 1 à 2 minutes.
 - Les liens sont des tunnels UDP locaux, sans pertes ni latence réalistes (elles seront simulées avec netem à l'étape 7).
 - Une image démarrée sans carte de maillage n'a pas d'identité : `node-identity` échoue volontairement, ce qui se voit dans `systemctl --failed`.
+- La mesure de bascule est une mesure unique, faite au niveau BATMAN-adv (`batctl ping`) faute d'adressage IP (étape 3) ; elle sera répétée et automatisée à l'étape 7.
 
 ## Licence
 
