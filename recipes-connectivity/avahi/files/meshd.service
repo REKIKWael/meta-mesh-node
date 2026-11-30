@@ -1,0 +1,11 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- Service meshd (démon d'échange pair à pair, étape 4), annoncé sur le maillage.
+     %h est remplacé par le nom d'hôte : une instance par nœud (node-1, node-2...). -->
+<service-group>
+  <name replace-wildcards="yes">%h</name>
+  <service>
+    <type>_meshd._udp</type>
+    <port>4242</port>
+  </service>
+</service-group>

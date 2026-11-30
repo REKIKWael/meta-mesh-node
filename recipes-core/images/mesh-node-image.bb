@@ -7,6 +7,8 @@ IMAGE_INSTALL = " \
     packagegroup-core-boot \
     node-identity \
     mesh-network-config \
+    avahi-daemon \
+    avahi-libnss-mdns \
     ${CORE_IMAGE_EXTRA_INSTALL} \
 "
 

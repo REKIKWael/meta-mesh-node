@@ -15,5 +15,5 @@ IMAGE_FEATURES += " \
     ssh-server-dropbear \
 "
 
-# Outils de diagnostic : réseau complet (ip -br, ip -d link...) et maillage (batctl)
-IMAGE_INSTALL += "iproute2 batctl"
+# Outils de diagnostic : réseau (ip -br...), maillage (batctl), découverte (avahi-browse)
+IMAGE_INSTALL += "iproute2 batctl avahi-utils"
