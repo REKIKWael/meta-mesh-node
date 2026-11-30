@@ -6,6 +6,7 @@ LICENSE = "MIT"
 IMAGE_INSTALL = " \
     packagegroup-core-boot \
     node-identity \
+    mesh-network-config \
     ${CORE_IMAGE_EXTRA_INSTALL} \
 "
 

@@ -1,0 +1,12 @@
+# Cartes de maillage (pilote e1000) : rattachées à bat0, sans adresse IP propre
+[Match]
+Driver=e1000
+
+[Link]
+# BATMAN-adv ajoute son en-tête à chaque trame : 1532 octets évitent
+# la fragmentation (valeur conseillée par le noyau, voir dmesg)
+MTUBytes=1532
+
+[Network]
+BatmanAdvanced=bat0
+LinkLocalAddressing=no

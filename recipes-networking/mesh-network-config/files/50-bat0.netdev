@@ -1,0 +1,8 @@
+# Interface de maillage BATMAN-adv, créée au démarrage par systemd-networkd
+[NetDev]
+Name=bat0
+Kind=batadv
+Description=Maillage BATMAN-adv du nœud
+
+[BatmanAdvanced]
+RoutingAlgorithm=batman-iv

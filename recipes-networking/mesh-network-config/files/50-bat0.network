@@ -1,0 +1,8 @@
+# bat0 vue par le système : pour l'instant, adresse IPv6 lien-local seulement
+# (l'adressage complet arrive à l'étape 3)
+[Match]
+Name=bat0
+
+[Network]
+LinkLocalAddressing=ipv6
+IPv6AcceptRA=no
