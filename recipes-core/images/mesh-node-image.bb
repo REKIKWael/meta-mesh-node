@@ -14,6 +14,10 @@ IMAGE_INSTALL = " \
 
 IMAGE_LINGUAS = " "
 
+# Pas de syslogd ni de klogd BusyBox (recommandés par packagegroup-core-boot) :
+# journald reçoit déjà tout, et syslogd lui prendrait la socket /dev/log.
+BAD_RECOMMENDATIONS += "busybox-syslog"
+
 inherit core-image
 
 IMAGE_ROOTFS_SIZE ?= "8192"
