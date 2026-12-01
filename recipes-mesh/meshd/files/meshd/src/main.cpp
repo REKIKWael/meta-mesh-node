@@ -1,13 +1,15 @@
 // meshd : démon du nœud de maillage (étape 4).
-// Version 0.2 : configuration (/etc/meshd.conf) et arrêt propre sur SIGTERM ou SIGINT.
+// Version 0.3 : configuration (/etc/meshd.conf), arrêt propre sur SIGTERM ou SIGINT,
+// messages de vie en UDP multicast IPv6 sur l'interface du maillage.
 
 #include "config.h"
+#include "heartbeat.h"
+#include "identity.h"
 #include "signalwatcher.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDebug>
-#include <QSysInfo>
 #include <QtGlobal>
 
 #include <csignal>
@@ -27,7 +29,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName(QStringLiteral("meshd"));
     QCoreApplication::setApplicationVersion(QStringLiteral(MESHD_VERSION));
 
-    // Options : --help, --version et --config <fichier>
+    // Options : --help, --version, --config <fichier> et --identity <fichier>
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Démon du nœud de maillage"));
     parser.addHelpOption();
@@ -36,13 +38,24 @@ int main(int argc, char *argv[])
         {QStringLiteral("c"), QStringLiteral("config")},
         QStringLiteral("Fichier de configuration (par défaut : /etc/meshd.conf)."),
         QStringLiteral("fichier"), QStringLiteral("/etc/meshd.conf"));
+    const QCommandLineOption identityOption(
+        {QStringLiteral("i"), QStringLiteral("identity")},
+        QStringLiteral("Identité du nœud (par défaut : /run/node-identity/env)."),
+        QStringLiteral("fichier"), QStringLiteral("/run/node-identity/env"));
     parser.addOption(configOption);
+    parser.addOption(identityOption);
     parser.process(app);
 
     Config config;
     QString error;
     if (!config.load(parser.value(configOption), &error)) {
         qCritical().noquote() << "configuration invalide :" << error;
+        return 1;
+    }
+
+    Identity identity;
+    if (!identity.load(parser.value(identityOption), &error)) {
+        qCritical().noquote() << "identité du nœud inconnue :" << error;
         return 1;
     }
 
@@ -58,9 +71,12 @@ int main(int argc, char *argv[])
     });
 
     qInfo().noquote().nospace()
-        << "meshd " << MESHD_VERSION << " démarré sur " << QSysInfo::machineHostName()
+        << "meshd " << MESHD_VERSION << " démarré sur " << identity.name
         << " : interface " << config.interface << ", port " << config.port
         << ", un message toutes les " << config.intervalMs / 1000 << " s";
+
+    Heartbeat heartbeat(config, identity);
+    heartbeat.start();
 
     const int code = app.exec();        // boucle d'événements de Qt
     qInfo("meshd arrêté proprement");
