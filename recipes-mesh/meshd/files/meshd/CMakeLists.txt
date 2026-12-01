@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(meshd VERSION 0.1.0 LANGUAGES CXX)
+project(meshd VERSION 0.2.0 LANGUAGES CXX)
 
 # C++20 strict, sans les extensions GNU
 set(CMAKE_CXX_STANDARD 20)
@@ -11,7 +11,11 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Core)
 # Réglages conseillés par Qt (moc automatique, dossiers d'installation standard)
 qt_standard_project_setup()
 
-qt_add_executable(meshd src/main.cpp)
+qt_add_executable(meshd
+    src/main.cpp
+    src/config.cpp src/config.h
+    src/signalwatcher.cpp src/signalwatcher.h
+)
 target_compile_definitions(meshd PRIVATE MESHD_VERSION="${PROJECT_VERSION}")
 target_compile_options(meshd PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(meshd PRIVATE Qt6::Core)
