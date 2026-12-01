@@ -6,3 +6,7 @@ Description=Maillage BATMAN-adv du nœud
 
 [BatmanAdvanced]
 RoutingAlgorithm=batman-iv
+# Anti-boucle BLA : utile seulement si plusieurs nœuds sont pontés sur un même
+# réseau local, ce qui ne se produit pas ici. Active, elle bloque tout multicast
+# sortant du nœud pendant 20 à 30 s après son démarrage (mesuré à l'étape 3).
+BridgeLoopAvoidance=false
