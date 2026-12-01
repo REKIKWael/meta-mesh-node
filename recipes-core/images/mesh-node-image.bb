@@ -9,6 +9,7 @@ IMAGE_INSTALL = " \
     mesh-network-config \
     avahi-daemon \
     avahi-libnss-mdns \
+    meshd \
     ${CORE_IMAGE_EXTRA_INSTALL} \
 "
 
