@@ -1,0 +1,19 @@
+[Unit]
+Description=Démon du nœud de maillage (meshd)
+# Démarre après le lancement de la configuration réseau (bat0, systemd-networkd)
+After=network.target
+# Au plus 5 démarrages par heure, puis abandon (comme iotd)
+StartLimitIntervalSec=3600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/meshd
+# Qt attend une locale UTF-8 ; sans réglage, l'image est en locale "C" (ASCII)
+Environment=LANG=C.UTF-8
+# Relance si meshd plante ou est tué (kill -9), mais pas après un arrêt normal
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
