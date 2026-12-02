@@ -17,5 +17,43 @@ RuntimeDirectory=meshd
 Restart=on-failure
 RestartSec=5
 
+# --- Durcissement (mesure sur le PC : systemd-analyze security --offline=true) ---
+# Compte dédié, créé par la recette (classe useradd), sans aucune capacité root
+User=meshd
+Group=meshd
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+# Tout le système de fichiers en lecture seule, sauf /run/meshd ;
+# /home, /tmp et /dev privés ; dans /proc, seulement ses propres processus
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+# Interdit de toucher au noyau, aux cgroups, à l'horloge et au nom d'hôte
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Sockets autorisés : AF_UNIX (journal), AF_NETLINK (liste des interfaces),
+# AF_INET6 (messages de vie) et AF_INET : Qt en a besoin pour le suffixe %bat0
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Pas de mémoire à la fois inscriptible et exécutable (contre l'injection de code)
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+# Appels système d'un service ordinaire, sans les appels privilégiés ;
+# un appel interdit échoue (EPERM) au lieu de tuer meshd
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
 [Install]
 WantedBy=multi-user.target

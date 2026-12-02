@@ -16,14 +16,20 @@ SRC_URI = " \
 "
 S = "${UNPACKDIR}/meshd"
 
-# qtbase : bibliothèques Qt de la cible (Qt Core pour l'instant).
+# qtbase : bibliothèques Qt de la cible (Qt Core et Qt Network).
 # qt6-cmake : classe cmake, plus qtbase-native (moc et autres outils de Qt
 # qui tournent sur le PC pendant la compilation).
 DEPENDS = "qtbase"
-inherit qt6-cmake systemd
+inherit qt6-cmake systemd useradd
 
 SYSTEMD_SERVICE:${PN} = "meshd.service"
 SYSTEMD_AUTO_ENABLE = "enable"
+
+# Compte système « meshd » pour le service : sans mot de passe, sans dossier
+# personnel ni shell de connexion, avec un groupe du même nom. Il est ajouté
+# à /etc/passwd et /etc/group pendant la construction de l'image.
+USERADD_PACKAGES = "${PN}"
+USERADD_PARAM:${PN} = "--system --home-dir /nonexistent --no-create-home --shell /bin/false --user-group meshd"
 
 do_install:append() {
     install -D -m 0644 ${UNPACKDIR}/meshd.conf ${D}${sysconfdir}/meshd.conf
