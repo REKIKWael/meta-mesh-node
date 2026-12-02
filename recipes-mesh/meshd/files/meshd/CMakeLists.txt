@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(meshd VERSION 0.3.0 LANGUAGES CXX)
+project(meshd VERSION 0.4.0 LANGUAGES CXX)
 
 # C++20 strict, sans les extensions GNU
 set(CMAKE_CXX_STANDARD 20)
@@ -16,6 +16,8 @@ qt_add_executable(meshd
     src/config.cpp src/config.h
     src/heartbeat.cpp src/heartbeat.h
     src/identity.cpp src/identity.h
+    src/message.cpp src/message.h
+    src/peertable.cpp src/peertable.h
     src/signalwatcher.cpp src/signalwatcher.h
 )
 target_compile_definitions(meshd PRIVATE MESHD_VERSION="${PROJECT_VERSION}")

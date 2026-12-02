@@ -1,15 +1,23 @@
 // meshd : démon du nœud de maillage (étape 4).
-// Version 0.3 : configuration (/etc/meshd.conf), arrêt propre sur SIGTERM ou SIGINT,
-// messages de vie en UDP multicast IPv6 sur l'interface du maillage.
+// Version 0.4 : configuration (/etc/meshd.conf), arrêt propre sur SIGTERM ou SIGINT,
+// messages de vie en UDP multicast IPv6 sur l'interface du maillage,
+// table des pairs exportée dans /run/meshd/peers.json.
 
 #include "config.h"
 #include "heartbeat.h"
 #include "identity.h"
+#include "peertable.h"
 #include "signalwatcher.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDebug>
+#include <QElapsedTimer>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QTimer>
 #include <QtGlobal>
 
 #include <csignal>
@@ -29,7 +37,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName(QStringLiteral("meshd"));
     QCoreApplication::setApplicationVersion(QStringLiteral(MESHD_VERSION));
 
-    // Options : --help, --version, --config <fichier> et --identity <fichier>
+    // Options : --help, --version, --config, --identity et --state
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Démon du nœud de maillage"));
     parser.addHelpOption();
@@ -42,8 +50,13 @@ int main(int argc, char *argv[])
         {QStringLiteral("i"), QStringLiteral("identity")},
         QStringLiteral("Identité du nœud (par défaut : /run/node-identity/env)."),
         QStringLiteral("fichier"), QStringLiteral("/run/node-identity/env"));
+    const QCommandLineOption stateOption(
+        {QStringLiteral("s"), QStringLiteral("state")},
+        QStringLiteral("État exporté (par défaut : /run/meshd/peers.json)."),
+        QStringLiteral("fichier"), QStringLiteral("/run/meshd/peers.json"));
     parser.addOption(configOption);
     parser.addOption(identityOption);
+    parser.addOption(stateOption);
     parser.process(app);
 
     Config config;
@@ -75,7 +88,65 @@ int main(int argc, char *argv[])
         << " : interface " << config.interface << ", port " << config.port
         << ", un message toutes les " << config.intervalMs / 1000 << " s";
 
+    // Horloge monotone : ne recule jamais, même si l'heure du système change
+    QElapsedTimer clock;
+    clock.start();
+
     Heartbeat heartbeat(config, identity);
+    PeerTable peers;
+
+    // Chaque message reçu va dans la table des pairs
+    QObject::connect(&heartbeat, &Heartbeat::messageReceived, &peers,
+                     [&](const Message &msg, const QHostAddress &from) {
+        peers.update(msg, from, clock.elapsed());
+    });
+
+    // Événements de la table, écrits dans le journal
+    QObject::connect(&peers, &PeerTable::peerJoined, [](const Peer &peer) {
+        qInfo().noquote().nospace() << peer.last.name << " rejoint le maillage ("
+                                    << peer.address.toString() << ")";
+    });
+    QObject::connect(&peers, &PeerTable::peerLost, [](const Peer &peer) {
+        qInfo().noquote().nospace() << peer.last.name << " perdu : "
+                                    << PeerTable::MissedMessages << " messages manqués";
+    });
+    QObject::connect(&peers, &PeerTable::peerRestarted, [](const Peer &peer) {
+        qInfo().noquote().nospace() << peer.last.name << " a redémarré (uptime "
+                                    << peer.last.uptime << " s)";
+    });
+
+    // Recherche des pairs silencieux deux fois par seconde
+    QTimer expiryTimer;
+    expiryTimer.setInterval(500);
+    QObject::connect(&expiryTimer, &QTimer::timeout, &peers,
+                     [&] { peers.expire(clock.elapsed()); });
+    expiryTimer.start();
+
+    // Export de l'état à chaque changement de la table. QSaveFile écrit un fichier
+    // temporaire puis le renomme : un lecteur ne voit jamais un fichier à moitié écrit.
+    const QString statePath = parser.value(stateOption);
+    bool stateFailing = false;          // pour ne signaler un échec qu'une fois
+    auto writeState = [&] {
+        const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
+        const QJsonObject state {
+            {QStringLiteral("id"), identity.id},
+            {QStringLiteral("name"), identity.name},
+            {QStringLiteral("updated"), nowUtc.toString(Qt::ISODateWithMs)},
+            {QStringLiteral("peers"), peers.toJson(clock.elapsed(), nowUtc)},
+        };
+        QSaveFile file(statePath);
+        if (file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(state).toJson()) >= 0
+            && file.commit()) {
+            stateFailing = false;
+            return;
+        }
+        if (!stateFailing)
+            qWarning().noquote() << "écriture impossible :" << statePath << ":" << file.errorString();
+        stateFailing = true;
+    };
+    QObject::connect(&peers, &PeerTable::changed, &peers, writeState);
+    writeState();                       // fichier présent dès le démarrage, sans pair
+
     heartbeat.start();
 
     const int code = app.exec();        // boucle d'événements de Qt

@@ -5,6 +5,7 @@
 
 #include "config.h"
 #include "identity.h"
+#include "message.h"
 
 #include <QHostAddress>
 #include <QObject>
@@ -24,6 +25,10 @@ public:
     Heartbeat(const Config &config, const Identity &identity, QObject *parent = nullptr);
 
     void start();
+
+signals:
+    // Message valable reçu d'un autre nœud
+    void messageReceived(const Message &msg, const QHostAddress &from);
 
 private:
     void trySetup();            // ouvre le socket et rejoint le groupe ; réessaie si besoin

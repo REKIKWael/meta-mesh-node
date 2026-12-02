@@ -11,6 +11,8 @@ Type=simple
 ExecStart=/usr/bin/meshd
 # Qt attend une locale UTF-8 ; sans réglage, l'image est en locale "C" (ASCII)
 Environment=LANG=C.UTF-8
+# Crée /run/meshd au démarrage (pour peers.json) et le supprime à l'arrêt
+RuntimeDirectory=meshd
 # Relance si meshd plante ou est tué (kill -9), mais pas après un arrêt normal
 Restart=on-failure
 RestartSec=5

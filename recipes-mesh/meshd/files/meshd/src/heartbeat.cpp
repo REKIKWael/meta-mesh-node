@@ -1,8 +1,6 @@
 #include "heartbeat.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include <QDebug>
 #include <QLoggingCategory>
 #include <QNetworkDatagram>
 #include <QNetworkInterface>
@@ -85,20 +83,20 @@ void Heartbeat::send()
     const double lat = 45.0 + 0.01 * m_identity.id + 0.002 * std::sin(angle);
     const double lon = 5.0 + 0.002 * std::cos(angle);
 
-    const QJsonObject message {
-        {QStringLiteral("v"), 1},
-        {QStringLiteral("id"), m_identity.id},
-        {QStringLiteral("name"), m_identity.name},
-        {QStringLiteral("boot"), qint64(m_boot)},
-        {QStringLiteral("seq"), qint64(m_seq)},
-        {QStringLiteral("uptime"), uptime},
+    // Initialisation désignée (C++20) : chaque champ est nommé
+    const Message message {
+        .id = m_identity.id,
+        .name = m_identity.name,
+        .boot = m_boot,
+        .seq = m_seq,
+        .uptime = uptime,
+        .interval = m_config.intervalMs / 1000,
         // Réseau interne du nœud (routé à l'étape 5) : 10.<id>.0.0/16
-        {QStringLiteral("subnets"), QJsonArray {QStringLiteral("10.%1.0.0/16").arg(m_identity.id)}},
-        {QStringLiteral("pos"), QJsonObject {
-            {QStringLiteral("lat"), std::round(lat * 1e6) / 1e6},
-            {QStringLiteral("lon"), std::round(lon * 1e6) / 1e6}}},
+        .subnets = {QStringLiteral("10.%1.0.0/16").arg(m_identity.id)},
+        .lat = std::round(lat * 1e6) / 1e6,
+        .lon = std::round(lon * 1e6) / 1e6,
     };
-    const QByteArray data = QJsonDocument(message).toJson(QJsonDocument::Compact);
+    const QByteArray data = message.toJson();
 
     if (m_socket.writeDatagram(data, Group, m_config.port) != data.size()) {
         if (!m_sendFailing)
@@ -116,23 +114,17 @@ void Heartbeat::readPending()
 {
     while (m_socket.hasPendingDatagrams()) {
         const QNetworkDatagram datagram = m_socket.receiveDatagram();
-        QJsonParseError parseError;
-        const QJsonDocument doc = QJsonDocument::fromJson(datagram.data(), &parseError);
-        const QJsonObject msg = doc.object();
-
-        // Message rejeté s'il n'est pas du JSON de version 1 avec un identifiant valable
-        const int id = msg.value(u"id").toInt();
-        if (parseError.error != QJsonParseError::NoError || msg.value(u"v").toInt() != 1
-            || id < 1 || id > 99) {
+        const std::optional<Message> msg = Message::fromJson(datagram.data());
+        if (!msg) {
             qWarning().noquote() << "message invalide de" << datagram.senderAddress().toString();
             continue;
         }
-        if (id == m_identity.id)
+        if (msg->id == m_identity.id)
             continue;                                   // notre propre message
 
         qCDebug(lcNet).noquote().nospace()
-            << "reçu de " << msg.value(u"name").toString() << " (" << datagram.senderAddress().toString()
-            << ") : seq " << msg.value(u"seq").toInteger() << ", uptime "
-            << msg.value(u"uptime").toInteger() << " s";
+            << "reçu de " << msg->name << " (" << datagram.senderAddress().toString()
+            << ") : seq " << msg->seq << ", uptime " << msg->uptime << " s";
+        emit messageReceived(*msg, datagram.senderAddress());
     }
 }
