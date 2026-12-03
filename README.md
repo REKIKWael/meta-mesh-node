@@ -15,7 +15,7 @@ Le démon `meshd` reprend la logique d'`iotd` ([meta-iot-gateway](https://github
 | 2 | Maillage BATMAN-adv | Terminée (30/11/2026) |
 | 3 | Adressage et découverte sans serveur (mDNS) | Terminée (01/12/2026) |
 | 4 | Démon meshd en C++ / Qt, échanges pair à pair | Terminée (02/12/2026) |
-| 5 | Switch logiciel, VLAN et routage | Prévue |
+| 5 | Switch logiciel : VLAN, trunk par le maillage, multicast, qualité de service | Terminée (03/12/2026) |
 | 6 | Sécurité : MACsec, HMAC, image durcie | Prévue |
 | 7 | Scénarios de test automatisés et mesures | Prévue |
 | 8 | Écran de supervision Qt Quick | Prévue |
@@ -27,14 +27,16 @@ meta-mesh-node/
 ├── conf/layer.conf                  # dépend de core, meta-oe, meta-networking, meta-qt6
 ├── recipes-core/images/
 │   ├── mesh-node-image.bb           # image principale, sans options de développement
-│   └── mesh-node-image-dev.bb       # même image + root sans mot de passe + SSH (dropbear) + iproute2, batctl, avahi-utils
+│   └── mesh-node-image-dev.bb       # même image + root sans mot de passe + SSH (dropbear) + outils de test + équipements simulés
 ├── recipes-core/node-identity/      # nom d'hôte, identifiant et adresses de bat0 déduits de la MAC de maillage
 ├── recipes-connectivity/avahi/      # avahi limité à bat0 et annonce du service _meshd._udp
-├── recipes-kernel/linux/            # fragment mesh.cfg : BATMAN-adv, bridge/VLAN, nftables, MACsec, netem
+├── recipes-kernel/linux/            # feature mesh : BATMAN-adv, bridge/VLAN, IGMP snooping, QoS, nftables, MACsec, netem
 ├── recipes-mesh/meshd/              # démon meshd (C++20, Qt 6), service systemd isolé, tests Qt Test
 ├── recipes-networking/
 │   ├── batctl/                      # outil d'administration de BATMAN-adv (2025.4)
-│   └── mesh-network-config/         # bat0 et cartes de maillage configurées par systemd-networkd
+│   ├── mesh-lan-sim/                # équipements simulés sur le switch (image de dev) : sources vidéo, calculateur, postes
+│   ├── mesh-network-config/         # bat0 et cartes de maillage configurées par systemd-networkd
+│   └── mesh-switch-config/          # switch br0 : VLAN, profils de port, trunk par le maillage, IGMP snooping, QoS
 ├── recipes-qt/qtbase/               # Qt sans interface graphique, journaux vers journald
 └── scripts/
     ├── build.sh                     # sources figées, configuration et build
@@ -42,8 +44,8 @@ meta-mesh-node/
     └── topology.sh                  # lance les quatre nœuds en losange dans tmux, ajoute le nœud 5 en marche
 ```
 
-- **`mesh-node-image`** : système minimal (base de `core-image-minimal`) avec avahi, la résolution des noms `.local` et le démon `meshd`, compte root verrouillé, pas de serveur SSH. La recette **refuse** les options qui ouvrent l'accès root (`empty-root-password`, `allow-empty-password`, `allow-root-login`, `serial-autologin-root`), même si elles arrivent par `EXTRA_IMAGE_FEATURES` dans `local.conf` : l'image est alors ignorée, avec un message clair.
-- **`mesh-node-image-dev`** : reprend l'image principale avec `require` et ajoute root sans mot de passe et dropbear. Pour le développement et les tests uniquement.
+- **`mesh-node-image`** : système minimal (base de `core-image-minimal`) avec avahi, la résolution des noms `.local`, le démon `meshd` et le switch logiciel, compte root verrouillé, pas de serveur SSH. La recette **refuse** les options qui ouvrent l'accès root (`empty-root-password`, `allow-empty-password`, `allow-root-login`, `serial-autologin-root`), même si elles arrivent par `EXTRA_IMAGE_FEATURES` dans `local.conf` : l'image est alors ignorée, avec un message clair.
+- **`mesh-node-image-dev`** : reprend l'image principale avec `require` et ajoute root sans mot de passe, dropbear, les outils de test (`iproute2` complet, `batctl`, `avahi-utils`, `iperf2`, `tcpdump`) et les équipements simulés de l'étape 5. Pour le développement et les tests uniquement.
 - Les deux images écartent `busybox-syslog` (`BAD_RECOMMENDATIONS`) : journald reçoit déjà tous les journaux, noyau compris (voir l'étape 3).
 
 ## Versions figées
@@ -143,7 +145,7 @@ tmux attach -t mesh            # Ctrl+B puis 0 à 4 pour changer de nœud, Ctrl+
 
 ## Maillage BATMAN-adv (étape 2)
 
-- **Noyau** : le fragment `recipes-kernel/linux/files/mesh.cfg` intègre au noyau (`=y`) BATMAN-adv et les options des étapes suivantes (bridge et VLAN, nftables, MACsec, netem), pour ne recompiler le noyau qu'une fois. Le bridge est intégré lui aussi : avec `BRIDGE=m` et `BATMAN_ADV=y`, le Kconfig de BATMAN-adv désactiverait son optimisation multicast.
+- **Noyau** : le fragment `mesh.cfg` (rangé depuis l'étape 5 dans la feature `recipes-kernel/linux/files/mesh-kmeta/features/mesh/`) intègre au noyau (`=y`) BATMAN-adv et les options des étapes suivantes (bridge et VLAN, nftables, MACsec, netem), pour ne recompiler le noyau qu'une fois. Le bridge est intégré lui aussi : avec `BRIDGE=m` et `BATMAN_ADV=y`, le Kconfig de BATMAN-adv désactiverait son optimisation multicast.
 - **batctl 2025.4** : version alignée sur BATMAN-adv du noyau 6.18 (`/sys/module/batman_adv/version`), recette écrite dans cette couche (absente d'oe-core et de meta-openembedded pour wrynose).
 - **systemd-networkd** : `50-bat0.netdev` crée `bat0` (algorithme BATMAN IV) ; `50-mesh-link.network` rattache les cartes `e1000` à `bat0`, sans adresse IP, avec un MTU de 1532 (valeur conseillée par le noyau pour l'en-tête BATMAN-adv) ; `50-bat0.network` donne à `bat0` son adresse IPv6 lien-local ; ses autres adresses viennent de `node-identity` (étape 3). Le préfixe `50-` passe avant le `71-default.network` généré par `ip=dhcp`.
 
@@ -253,7 +255,7 @@ Toutes les 2 s (`interval` dans `/etc/meshd.conf`), chaque nœud envoie un datag
   - `seq` : numéro du message, qui repart de 1 à chaque démarrage.
   - `uptime` : temps depuis le démarrage du nœud.
   - `interval` : période d'envoi de l'émetteur.
-  - `subnets` : réseaux internes du nœud, routés à l'étape 5.
+  - `subnets` : réseaux internes du nœud, prévus pour un routage entre nœuds, pas encore en place (voir les limites).
   - `pos` : position simulée.
 - **Le groupe `ff12::fd00:4242`** :
   - `ff1` : adresse non permanente (bit T à 1, RFC 4291), comme l'exige la RFC 3307 pour une adresse choisie localement ;
@@ -361,6 +363,111 @@ ctest --test-dir /tmp/meshd-tests --output-on-failure
 
 **Une correction trouvée en testant.** Avec les seuls sockets `AF_UNIX`, `AF_NETLINK` et `AF_INET6`, les adresses des pairs perdaient leur suffixe `%bat0` : elles devenaient inutilisables pour joindre un pair précis. En effet, pour retrouver le nom d'une interface à partir de son numéro, Qt ouvre un socket IPv4 et appelle `ioctl(SIOCGIFNAME)`, et systemd refusait ce socket. `AF_INET` est donc autorisé. La note ne change pas, puisque IPv4 et IPv6 comptent pour un seul point.
 
+## Switch logiciel (étape 5)
+
+Chaque nœud porte un **switch logiciel**, l'équivalent Linux d'un switch administrable. Des équipements y sont branchés (sources vidéo, calculateur, postes d'affichage) et répartis en deux VLAN. Le maillage relie les switchs des nœuds entre eux, comme un câble trunk. Le switch n'envoie chaque flux vidéo qu'aux postes qui le regardent, et fait passer les commandes avant la vidéo quand un lien sature.
+
+| Fonction d'un switch administrable | Ici | Fichiers (`recipes-networking/mesh-switch-config/files/`) |
+| --- | --- | --- |
+| VLAN 802.1Q | bridge `br0` avec filtrage VLAN : VLAN 10 (commande) et VLAN 20 (vidéo) ; aucun VLAN par défaut sur un nouveau port | `60-br0.netdev`, `60-br0.network` |
+| Ports d'accès et ports trunk | profil choisi par le nom de l'interface : `cmd-*` accès VLAN 10, `vid-*` accès VLAN 20, `trk-*` trunk VLAN 10 et 20 sans VLAN natif | `70-port-commande.network`, `70-port-video.network`, `70-port-trunk.network` |
+| Liaison entre switchs | le maillage sert de trunk : `bat0.10` et `bat0.20` sont des ports de `br0` ; le trafic sans étiquette de `bat0` (meshd, avahi, `10.99.0.N`) reste le VLAN natif | `61-bat0.*.netdev`, `70-port-maillage-*.network`, `bat0-trunk.conf` |
+| IGMP snooping et querier | VLAN par VLAN, le switch étant querier (IGMPv2) | `mesh-switch-mcast` et son service |
+| Départ immédiat (*immediate leave*) | `FastLeave=yes` sur les ports d'équipement | `70-port-*.network` |
+| Qualité de service | priorité selon le port ou le VLAN, 3 files à priorité stricte par port | `mesh-switch-qos`, `90-mesh-switch-qos.rules` |
+
+- **systemd-networkd configure le switch** : le bridge, ses VLAN et les profils de port, appliqués dès qu'une interface apparaît. Deux scripts font ce qu'il ne sait pas faire :
+  - **`mesh-switch-mcast`** règle le snooping VLAN par VLAN (networkd ne le règle que pour tout le bridge). Son service attend que networkd ait configuré `br0` (`systemd-networkd-wait-online`) ;
+  - **`mesh-switch-qos`** pose le classement et les files d'un port. Une règle udev le lance dès qu'un port apparaît.
+- **Un réseau IP par VLAN pour tout le maillage** : `10.10.<nœud>.<n>/16` pour la commande, `10.20.<nœud>.<n>/16` pour la vidéo. Les adresses sont fixes : pas de DHCP, puisque plusieurs serveurs sur un même VLAN étendu se contrediraient.
+- **MTU des liens de maillage : 1536 octets** (1532 + 4 octets d'étiquette 802.1Q). Une trame de 1500 octets étiquetée traverse BATMAN-adv sans être fragmentée.
+- **Pas de boucle** : chaque switch n'a qu'un port vers le maillage, et BATMAN-adv choisit un chemin unique. Pas de spanning tree, et la BLA reste coupée (étape 3).
+- **Noyau** : les options du maillage forment maintenant une *feature* du noyau (`mesh.scc`, ajoutée par `KERNEL_FEATURES`). Elle s'applique après les fragments de linux-yocto, qui ne peuvent donc plus la défaire : `NF_CONNTRACK`, `NFT_CT`, `NFT_REJECT` et `NFT_REJECT_INET`, restés en module à l'étape 2, sont intégrés. S'y ajoutent les 13 options du switch : IGMP snooping, files `prio`, `ets`, `htb` et `tbf`, classement (`clsact`, `flower`, `matchall`) et actions (`skbedit`, `vlan`, `gact`, `mirred`).
+
+### Équipements simulés (image de développement)
+
+Le service `mesh-lan-sim` crée au démarrage 6 équipements par nœud. Chacun est un espace de noms réseau, relié à `br0` par une paire veth.
+
+| Équipement | Port du switch | Profil | Adresses (nœud N) |
+| --- | --- | --- | --- |
+| `cam1`, `cam2` : sources vidéo | `vid-cam1`, `vid-cam2` | accès VLAN 20 | `10.20.N.1`, `10.20.N.2` |
+| `calc` : calculateur | `cmd-calc` | accès VLAN 10 | `10.10.N.1` |
+| `poste1` à `poste3` : postes d'affichage | `trk-poste1` à `trk-poste3` | trunk | `10.10.N.11` à `13` et `10.20.N.11` à `13` |
+
+Un poste reçoit la vidéo (VLAN 20) et envoie des commandes (VLAN 10) : il gère lui-même ses VLAN, avec une interface étiquetée par VLAN (`eth0.10`, `eth0.20`) sur un seul câble.
+
+**La vidéo est simulée** par des flux UDP multicast à débit constant (`iperf2`), un groupe par source : `239.1.1.1` pour `cam1`, `239.1.1.2` pour `cam2`. Le switch ne lit que les en-têtes (VLAN, groupe, priorité) : pour lui, c'est de la vidéo. Les tests utilisent 1 Mbit/s par flux.
+
+### Multicast : IGMP snooping
+
+- **Snooping** : le switch lit les abonnements IGMP des postes et n'envoie chaque groupe qu'aux ports abonnés, au lieu de l'inonder sur tout le VLAN.
+- **Querier** : le switch interroge régulièrement les postes sur leurs abonnements. **Sans querier, le bridge Linux inonde le VLAN**, même pour les groupes dont il connaît les abonnés : c'est ce qu'a montré le premier essai (tableau des tests).
+- **Départ immédiat** : un seul équipement par port, donc dès qu'un poste quitte un groupe, son port cesse de le recevoir.
+
+### Qualité de service
+
+| Où | Quoi |
+| --- | --- |
+| À l'entrée de chaque port | priorité **6** pour la commande (`cmd-*`, `bat0.10`, VLAN 10 d'un trunk), **4** pour la vidéo (`vid-*`, `bat0.20`, VLAN 20 d'un trunk), sur le modèle des priorités 802.1p |
+| À la sortie de chaque port d'équipement | `htb` limite le débit du port (1 Gbit/s, comme un port Gigabit) ; en dessous, `prio` sert 3 files dans l'ordre : priorités 6 et 7 (commande), 4 et 5 (vidéo), puis le reste |
+
+`mesh-switch-qos <port> [débit]` repose la configuration d'un port ; un débit plus bas simule un lien lent, ce que fait le test.
+
+```bash
+bridge vlan show                    # VLAN de chaque port
+bridge vlan global show vid 20      # snooping et querier du VLAN 20
+bridge mdb show                     # abonnements multicast, par groupe, port et VLAN
+tc -s class show dev trk-poste1     # files du port de poste1 et leurs compteurs
+mesh-lan-sim status                 # équipements simulés et leurs adresses
+ip netns exec calc ping 10.10.3.1   # du calculateur de node-1 à celui de node-3
+```
+
+## Tests de l'étape 5 (02 et 03/12/2026)
+
+| Test | Action | Résultat |
+| --- | --- | --- |
+| Ordre des options du noyau | `kernel_configcheck`, `config.queue`, `.config` | `features/mesh/mesh.cfg` appliqué en dernier (après `netfilter` et `nf_tables`) ; `NF_CONNTRACK`, `NFT_CT`, `NFT_REJECT`, `NFT_REJECT_INET` passent de `m` à `y` ; les 13 options du switch à `y` |
+| Switch | `ip -d link show br0`, `networkctl` | `vlan_filtering 1`, `vlan_default_pvid 0`, `stp_state 0` ; chaque port `configured` par son profil dès son branchement |
+| Isolation des VLAN | ping entre deux équipements du même sous-réseau IP, l'un dans le VLAN 20, l'autre dans le VLAN 10 | 0/2 ; dans le même VLAN : 2/2 ; à travers un port trunk : 2/2 |
+| Étiquette 802.1Q | capture de la même requête ping des deux côtés du switch | port d'accès : IPv4, 98 octets ; câble du trunk : 802.1Q, 102 octets, `vlan 20, p 0` |
+| Équipements simulés | `mesh-lan-sim` au démarrage, puis `systemctl restart mesh-lan-sim` | 6 équipements, 9 adresses ; pings accès vers trunk et trunk vers trunk : 2/2 ; service rejouable |
+| Trunk par le maillage | `calc` de node-1 vers `calc` de node-3 (deux sauts) ; `cam1` de node-1 vers `poste2` de node-4 | 3/3 et 3/3 |
+| VLAN natif | `peers.json` de `meshd` sur node-1 | 3 pairs `up` : le trafic sans étiquette du maillage est inchangé |
+| VLAN dans BATMAN-adv | `batctl tg` sur node-1 | 11 adresses MAC des VLAN 10 et 20 annoncées par node-4 : 9 interfaces d'équipements, plus `bat0.10` et `bat0.20` |
+| MTU | ping de 1500 octets de `calc` (node-1) vers `calc` (node-3), compteur `frag_tx` de `batctl s` | 3/3, 0 fragment |
+| IGMP snooping | 2 flux de 5 s à 1 Mbit/s, paquets envoyés par le switch sur chaque port | tableau ci-dessous |
+| Changement de flux | `poste2` quitte le groupe de `cam2` pour celui de `cam1` | dans `bridge mdb`, l'ancien abonnement a disparu moins de 3 s après |
+| Service du snooping au démarrage | 4 nœuds | `active`, querier actif sur les VLAN 10 et 20 ; `br0` prêt 37 à 121 s après le lancement du service |
+| Configuration de la QoS | après démarrage, sans intervention | règle udev appliquée aux 8 ports (6 équipements, `bat0.10`, `bat0.20`), files `htb` et `prio` en place, 0 erreur dans le journal d'udev |
+| Qualité de service | 10 pings de `calc` vers `poste1` (VLAN 10), pendant que le port de `poste1`, bridé à 1,5 Mbit/s, reçoit 2 flux vidéo (2 Mbit/s) | tableau ci-dessous |
+
+Paquets envoyés par le switch de node-1 sur chaque port, pendant des flux de 5 s (environ 450 paquets par flux) :
+
+| Phase | `vid-cam2` | `cmd-calc` | `trk-poste1` | `trk-poste2` | `trk-poste3` |
+| --- | --- | --- | --- | --- | --- |
+| 1. seul `poste1` abonné au flux de `cam1` | 1 | 0 | **448** | 1 | 1 |
+| 2. `poste1` et `poste3` sur `cam1`, `poste2` sur `cam2` | 3 | 0 | **450** | **449** | **450** |
+| 3. snooping coupé sur le VLAN 20, flux de `cam1` | 448 | 0 | 448 | 448 | 448 |
+
+- Les 1 à 3 paquets des ports non abonnés ne sont pas de la vidéo : ce sont des paquets de service du réseau.
+- `cmd-calc` reste à 0 : le VLAN 10 ne reçoit jamais la vidéo.
+- **Sans querier** (premier essai : le service du snooping avait abandonné trop tôt, voir plus bas), en phase 2, chaque poste recevait **907 paquets**, c'est-à-dire les deux flux.
+
+Temps de réponse des commandes (10 pings de `calc` vers `poste1`) :
+
+| Situation | Reçus | min / moyen / max |
+| --- | --- | --- |
+| Lien normal, sans vidéo | 10/10 | 3,0 / 7,1 / 18,8 ms |
+| Lien saturé, QoS active | 10/10 | 3,4 / 11,2 / 19,9 ms |
+| Lien saturé, QoS coupée (une seule file) | 10/10 | 1 418 / 3 487 / 5 398 ms |
+
+Avec la QoS, la file des commandes a envoyé 15 paquets et celle de la vidéo 1 891, sans aucune perte. La vidéo prend tout le débit restant, et prend du retard quand le lien sature.
+
+**Deux corrections trouvées en testant :**
+
+- **Le service du snooping abandonnait trop tôt.** Il attendait `br0` 30 s au plus, alors que networkd, sous émulation, a mis jusqu'à 101 s à le configurer. Le service attend maintenant `br0` avec `systemd-networkd-wait-online` (10 min au plus), sans consommer de processeur : les 30 essais en avaient pris 20 s.
+- **`mesh-lan-sim` ne pouvait pas redémarrer** (`File exists`) : le noyau supprime un espace de noms en différé. Le script supprime d'abord la paire veth, ce qui est immédiat.
+
 ## Limites
 
 - Tout est simulé sous QEMU, sur un seul PC : pas de radio ni de matériel réel pour l'instant.
@@ -374,18 +481,28 @@ ctest --test-dir /tmp/meshd-tests --output-on-failure
 - Au démarrage, la détection des doublons (ACD, DAD) et la vérification du nom par avahi passent avant que les cartes de maillage rejoignent `bat0` : sous émulation, networkd les configure environ 40 s après avoir créé `bat0`. Elles ne voient alors aucun autre nœud. Elles ne protègent vraiment qu'une adresse ajoutée quand le maillage tourne déjà. Les adresses restent uniques par construction, puisqu'elles viennent de la MAC.
 - En cas de conflit IPv4, networkd 259 recommence le sondage ACD sans fin, environ 5 fois par seconde, sans avertissement dans le journal au niveau par défaut.
 - Les programmes ordinaires résolvent `node-N.local` en IPv4 seulement (`mdns4_minimal`) ; l'IPv6 passe par `avahi-resolve -6`.
-- La BLA est coupée parce qu'aucun nœud n'est relié par un pont à un réseau local. Si, à l'étape 5, plusieurs nœuds relient le même réseau local au maillage, il faudra la remettre sur ces nœuds (et accepter la demi-minute sans multicast au démarrage), ou router au lieu de relier par un pont.
+- La BLA est coupée parce qu'aucun réseau local n'est relié au maillage par plus d'un nœud : à l'étape 5, chaque nœud a son propre switch et ses propres équipements. Si un même réseau local était un jour relié par deux nœuds, il faudrait la remettre sur ces nœuds (et accepter la demi-minute sans multicast au démarrage), ou router au lieu de relier par un pont.
 - Deux retards observés juste après le démarrage des nœuds viennent probablement de la même BLA, sans avoir été re-mesurés : un premier ping IPv6 en échec (étape 3, adressage) et un mDNS IPv4 muet au premier test de découverte.
 - Le serveur SSH (dropbear) crée sa clé à la première connexion : environ 8 s sous émulation. Une première connexion avec un délai court (`ConnectTimeout=5`) peut échouer ; la suivante passe.
 - Les messages de vie de `meshd` ne sont ni signés ni chiffrés. Un équipement branché sur le maillage peut se faire passer pour un nœud, ou rejouer d'anciens messages : `meshd` ne rejette que ceux du démarrage précédent. La signature HMAC arrive à l'étape 6.
 - Deux nœuds de même identifiant ne seraient pas repérés par `meshd`. L'identifiant reste unique par construction, puisqu'il vient de la MAC.
 - La position des nœuds est simulée : chacun tourne sur un cercle d'environ 200 m. Il n'y a pas de GPS.
-- Qt coûte environ 15 Mo dans l'image, dont 14,4 Mo pour le paquet qtbase. Ce paquet apporte aussi Qt Sql, Xml, Concurrent et Test, que `meshd` n'utilise pas. Il reste 21 Mo libres sur 144 Mo dans l'image de développement.
+- Qt coûte environ 15 Mo dans l'image, dont 14,4 Mo pour le paquet qtbase. Ce paquet apporte aussi Qt Sql, Xml, Concurrent et Test, que `meshd` n'utilise pas. Il reste 22 Mo libres sur 149 Mo dans l'image de développement (étape 5).
 - X11 et GLib sont encore dans l'image, à retirer à l'étape 6 :
   - libx11 (1,3 Mo), tirée par l'option x11 de dbus ;
   - GLib (4,7 Mo), tirée par shared-mime-info.
 - Les tests unitaires tournent avec le Qt 6.4 d'Ubuntu, et non avec le Qt 6.12 de l'image. Le code compile avec les deux, mais les tests ne sont pas encore lancés dans Yocto (ptest).
 - L'isolation de `meshd` n'utilise ni `PrivateUsers` ni `IPAddressDeny`. `AF_INET` n'est autorisé que parce que Qt en a besoin pour retrouver le nom d'une interface.
+
+- Le switch est logiciel : chaque trame passe par le processeur du nœud, sans puce de commutation. Les flux n'ont été testés qu'à 1 Mbit/s, sous émulation.
+- La vidéo est simulée par des flux UDP à débit constant ; il n'y a ni caméra, ni codec, ni écran.
+- Les ports sont des paires veth, qui n'ont pas de débit propre : le débit d'un port est simulé par `htb` (1 Gbit/s), et la congestion du test par un port bridé à 1,5 Mbit/s.
+- Le multicast n'a été testé qu'à l'intérieur d'un nœud. À travers le trunk, seul l'unicast l'a été. Chaque nœud est querier de ses VLAN, et les switchs des nœuds se voient tous par le maillage : l'élection d'un seul querier entre eux n'a pas été vérifiée. Le snooping MLD (IPv6) n'a pas été testé.
+- La QoS classe par port et par VLAN seulement, sans lire la priorité 802.1p ni le DSCP des trames. Les files sont à priorité stricte : un équipement qui inonderait le VLAN 10 bloquerait la vidéo, faute de limite de débit sur la file des commandes. Les files pondérées (`ets`) ne sont pas utilisées.
+- La priorité ne traverse pas le maillage : les trames du trunk portent la priorité 802.1p 0, et le nœud qui les reçoit les reclasse selon leur VLAN. Aucune file par priorité n'est configurée sur les liens du maillage.
+- Pas de spanning tree, d'agrégation de liens (LACP), de miroir de port (le noyau a `mirred`, mais rien n'est configuré) ni de limitation des diffusions.
+- Le routage entre nœuds n'est pas fait : les VLAN sont prolongés au niveau 2 à travers le maillage, et les réseaux annoncés dans le champ `subnets` de `meshd` ne sont pas encore routés. nftables est dans le noyau, mais aucun pare-feu n'est configuré.
+- Les équipements simulés n'existent que dans l'image de développement. Dans l'image principale, les ports `cmd-*`, `vid-*` et `trk-*` attendent de vraies interfaces portant ces noms.
 
 ## Licence
 
