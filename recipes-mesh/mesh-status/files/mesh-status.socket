@@ -1,0 +1,13 @@
+[Unit]
+Description=État du nœud pour l'écran de supervision (port 4243)
+
+[Socket]
+# Un seul démon (mesh-status.service) reçoit ce socket et sert toutes les connexions
+ListenStream=4243
+# Seulement sur l'interface d'administration : ni sur le maillage, ni sur le switch
+BindToDevice=eth0
+
+[Install]
+# Démarré quand eth0 apparaît, et non à une étape fixe du démarrage : sous
+# émulation, eth0 peut arriver après les 90 s que systemd accorde à un périphérique
+WantedBy=sys-subsystem-net-devices-eth0.device

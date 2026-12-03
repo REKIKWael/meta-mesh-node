@@ -31,8 +31,9 @@ for PEER in "$@"; do
     LINKS+=" -device e1000,netdev=l$PEER,mac=$MAC"
 done
 
-# 2. Administration : SSH sur le port 2200 + id du PC (lu par runqemu)
-export QB_SLIRP_OPT="-netdev user,id=net0,hostfwd=tcp:127.0.0.1:$((2200 + ID))-:22"
+# 2. Administration, ports du PC redirigés vers le nœud (lu par runqemu) :
+#    SSH sur le port 2200 + id, état du nœud (mesh-status) sur le port 2300 + id
+export QB_SLIRP_OPT="-netdev user,id=net0,hostfwd=tcp:127.0.0.1:$((2200 + ID))-:22,hostfwd=tcp:127.0.0.1:$((2300 + ID))-:4243"
 
 # 3. Image décompressée une seule fois, sous un nom temporaire puis renommée :
 #    plusieurs nœuds lancés en même temps ne lisent jamais un fichier à moitié écrit.
@@ -52,5 +53,5 @@ if [ "${KVM:-0}" = "1" ]; then
     [ -w /dev/kvm ] || { echo "/dev/kvm inaccessible : sudo usermod -aG kvm \$USER, puis wsl --shutdown" >&2; exit 1; }
     OPTS+=" kvm"
 fi
-echo "Nœud $ID : voisins $*, SSH sur le port $((2200 + ID))"
+echo "Nœud $ID : voisins $*, SSH sur le port $((2200 + ID)), état sur le port $((2300 + ID))"
 exec runqemu qemux86-64 "$IMAGE" $OPTS qemuparams="$LINKS"

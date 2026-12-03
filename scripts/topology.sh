@@ -28,7 +28,7 @@ start_node() {
     else
         tmux new-session -d -s "$SESSION" -n "node-$ID" "$CMD"
     fi
-    echo "node-$ID : voisins ${PEERS[$ID]}, SSH sur le port $((2200 + ID))"
+    echo "node-$ID : voisins ${PEERS[$ID]}, SSH sur le port $((2200 + ID)), état sur le port $((2300 + ID))"
 }
 
 command -v tmux > /dev/null || { echo "tmux absent : sudo apt install tmux" >&2; exit 1; }

@@ -11,6 +11,7 @@ IMAGE_INSTALL = " \
     avahi-daemon \
     avahi-libnss-mdns \
     meshd \
+    mesh-status \
     ${CORE_IMAGE_EXTRA_INSTALL} \
 "
 

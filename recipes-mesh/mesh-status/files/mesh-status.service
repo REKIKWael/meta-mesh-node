@@ -1,0 +1,43 @@
+[Unit]
+Description=État du nœud pour l'écran de supervision (mesh-statusd)
+# Lancé par mesh-status.socket à la première connexion. Il s'arrête seul après
+# 2 min sans connexion ; le socket le relance à la suivante.
+Requires=mesh-status.socket
+After=mesh-status.socket
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/mesh-statusd
+Environment=LANG=C.UTF-8
+Restart=on-failure
+RestartSec=5
+
+# Utilisateur temporaire, avec un seul droit : lire les tables de BATMAN-adv
+# (CAP_NET_ADMIN, exigée par le noyau pour ces lectures, transmise à batctl).
+# Ce bac à sable coûte environ 2,5 s sous émulation, une fois par lancement.
+DynamicUser=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=yes
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
