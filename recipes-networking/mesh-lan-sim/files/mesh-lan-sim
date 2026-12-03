@@ -1,0 +1,82 @@
+#!/bin/sh
+# Équipements simulés sur le switch du nœud (image de développement seulement).
+#
+# Chaque équipement est un espace de noms réseau, relié au switch br0 par une
+# paire veth. Le nom de l'interface côté switch choisit le profil du port
+# (voir mesh-switch-config) :
+#   vid-*  port d'accès du VLAN 20 (vidéo)
+#   cmd-*  port d'accès du VLAN 10 (commande)
+#   trk-*  port trunk, VLAN 10 et 20 étiquetés
+#
+# Adresses : 10.<VLAN>.<nœud>.<n>/16, un seul réseau IP par VLAN pour tout le maillage.
+#
+# Usage : mesh-lan-sim start | stop | status
+set -eu
+
+# Équipement:port du switch
+DEVICES="cam1:vid-cam1 cam2:vid-cam2 calc:cmd-calc poste1:trk-poste1 poste2:trk-poste2 poste3:trk-poste3"
+
+# Équipement sur un port d'accès : une seule interface, sans étiquette VLAN
+add_access() {        # add_access <équipement> <port du switch> <adresse/masque>
+    ip netns add "$1"
+    ip link add "$2" type veth peer name eth0 netns "$1"
+    ip -n "$1" link set lo up
+    ip -n "$1" addr add "$3" dev eth0
+    ip -n "$1" link set eth0 up
+    ip -n "$1" route add 224.0.0.0/4 dev eth0       # destination du multicast
+}
+
+# Équipement sur un port trunk : une interface étiquetée par VLAN (eth0.10, eth0.20)
+add_trunk() {         # add_trunk <équipement> <port> <adresse VLAN 10> <adresse VLAN 20>
+    ip netns add "$1"
+    ip link add "$2" type veth peer name eth0 netns "$1"
+    ip -n "$1" link set lo up
+    ip -n "$1" link set eth0 up
+    for vlan in 10 20; do
+        ip -n "$1" link add link eth0 name "eth0.$vlan" type vlan id "$vlan"
+    done
+    ip -n "$1" addr add "$3" dev eth0.10
+    ip -n "$1" addr add "$4" dev eth0.20
+    ip -n "$1" link set eth0.10 up
+    ip -n "$1" link set eth0.20 up
+    ip -n "$1" route add 224.0.0.0/4 dev eth0.20    # la vidéo multicast est sur le VLAN 20
+}
+
+start() {
+    . /run/node-identity/env                        # NODE_ID, NODE_NAME
+    n=$NODE_ID
+    add_access cam1   vid-cam1   "10.20.$n.1/16"    # sources vidéo
+    add_access cam2   vid-cam2   "10.20.$n.2/16"
+    add_access calc   cmd-calc   "10.10.$n.1/16"    # calculateur (commande)
+    add_trunk  poste1 trk-poste1 "10.10.$n.11/16" "10.20.$n.11/16"   # postes d'affichage
+    add_trunk  poste2 trk-poste2 "10.10.$n.12/16" "10.20.$n.12/16"
+    add_trunk  poste3 trk-poste3 "10.10.$n.13/16" "10.20.$n.13/16"
+}
+
+stop() {
+    for entry in $DEVICES; do
+        # Supprimer la paire veth d'abord : c'est immédiat, alors que la suppression
+        # d'un espace de noms est différée par le noyau (un start juste après
+        # trouverait encore l'ancien port)
+        ip link del "${entry#*:}" 2> /dev/null || true
+        ip netns del "${entry%%:*}" 2> /dev/null || true
+    done
+}
+
+status() {
+    for entry in $DEVICES; do
+        dev=${entry%%:*}
+        if [ -e "/run/netns/$dev" ]; then
+            ip -n "$dev" -4 -br addr show | grep -v "^lo " | sed "s/^/$dev  /"
+        else
+            echo "$dev  absent"
+        fi
+    done
+}
+
+case "${1:-}" in
+    start)  stop; start ;;
+    stop)   stop ;;
+    status) status ;;
+    *)      echo "usage : $0 start | stop | status" >&2; exit 2 ;;
+esac

@@ -1,0 +1,14 @@
+[Unit]
+Description=Équipements simulés sur le switch du nœud (développement)
+# NODE_ID vient de node-identity ; br0 et les profils de port viennent de systemd-networkd
+Requires=node-identity.service
+After=node-identity.service systemd-networkd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/mesh-lan-sim start
+ExecStop=/usr/sbin/mesh-lan-sim stop
+
+[Install]
+WantedBy=multi-user.target
