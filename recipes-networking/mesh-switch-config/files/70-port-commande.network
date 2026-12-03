@@ -10,6 +10,11 @@ RequiredForOnline=no
 Bridge=br0
 LinkLocalAddressing=no
 
+[Bridge]
+# Un seul équipement par port : dès qu'il quitte un groupe multicast (IGMP Leave),
+# le switch arrête de lui envoyer ce groupe, sans attendre (« immediate leave »)
+FastLeave=yes
+
 [BridgeVLAN]
 PVID=10
 EgressUntagged=10

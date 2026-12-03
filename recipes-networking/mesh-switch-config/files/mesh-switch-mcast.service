@@ -1,0 +1,17 @@
+[Unit]
+Description=Switch du nœud : IGMP snooping et querier par VLAN
+# br0 et ses VLAN viennent de systemd-networkd
+Wants=systemd-networkd.service
+After=systemd-networkd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# On attend que systemd-networkd ait fini de configurer br0 et ses VLAN.
+# Sous émulation, cela peut prendre près de 2 minutes après le démarrage :
+# on attend au plus 10 minutes, sans consommer de processeur.
+ExecStartPre=/usr/lib/systemd/systemd-networkd-wait-online --interface=br0:no-carrier --timeout=600
+ExecStart=/usr/sbin/mesh-switch-mcast
+
+[Install]
+WantedBy=multi-user.target

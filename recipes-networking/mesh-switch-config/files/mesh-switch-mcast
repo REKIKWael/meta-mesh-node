@@ -1,0 +1,30 @@
+#!/bin/sh
+# IGMP snooping par VLAN sur le switch br0, avec le switch comme querier.
+#
+# Snooping : le switch écoute les abonnements IGMP des équipements et n'envoie
+# un groupe multicast qu'aux ports abonnés (et aux ports vers les routeurs ou
+# queriers multicast), au lieu de l'inonder sur tout le VLAN.
+# Querier : le switch interroge régulièrement les équipements sur leurs abonnements ;
+# sans querier, les abonnements expirent et le switch se remet à inonder.
+#
+# systemd-networkd ne sait régler ces options que pour tout le bridge, pas VLAN
+# par VLAN : d'où ce script.
+set -eu
+
+VLANS="10 20"
+
+# br0 et ses VLAN sont créés par systemd-networkd : on les attend (30 s au plus)
+i=0
+until bridge vlan show dev br0 2> /dev/null | grep -qw 20; do
+    i=$((i + 1))
+    [ "$i" -le 30 ] || { echo "br0 ou son VLAN 20 introuvable" >&2; exit 1; }
+    sleep 1
+done
+
+# Snooping géré VLAN par VLAN (un contexte multicast par VLAN)
+ip link set dev br0 type bridge mcast_snooping 1 mcast_vlan_snooping 1
+
+for vid in $VLANS; do
+    bridge vlan global set dev br0 vid "$vid" \
+        mcast_snooping 1 mcast_querier 1 mcast_igmp_version 2
+done
