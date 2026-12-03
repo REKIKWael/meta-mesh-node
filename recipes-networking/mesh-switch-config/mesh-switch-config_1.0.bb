@@ -4,7 +4,8 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 
 # br0 : le switch ; 70-port-* : profils de port, appliqués selon le nom de l'interface ;
 # 61-bat0.* et bat0-trunk.conf : le maillage comme trunk entre les switchs des nœuds ;
-# mesh-switch-mcast : IGMP snooping et querier par VLAN
+# mesh-switch-mcast : IGMP snooping et querier par VLAN ;
+# mesh-switch-qos et sa règle udev : qualité de service de chaque port
 SRC_URI = " \
     file://60-br0.netdev \
     file://60-br0.network \
@@ -18,6 +19,8 @@ SRC_URI = " \
     file://bat0-trunk.conf \
     file://mesh-switch-mcast \
     file://mesh-switch-mcast.service \
+    file://mesh-switch-qos \
+    file://90-mesh-switch-qos.rules \
 "
 S = "${UNPACKDIR}"
 
@@ -36,9 +39,11 @@ do_install() {
     install -D -m 0644 ${S}/bat0-trunk.conf ${D}${systemd_unitdir}/network/50-bat0.network.d/60-trunk.conf
     install -D -m 0755 ${S}/mesh-switch-mcast ${D}${sbindir}/mesh-switch-mcast
     install -D -m 0644 ${S}/mesh-switch-mcast.service ${D}${systemd_system_unitdir}/mesh-switch-mcast.service
+    install -D -m 0755 ${S}/mesh-switch-qos ${D}${sbindir}/mesh-switch-qos
+    install -D -m 0644 ${S}/90-mesh-switch-qos.rules ${D}${nonarch_base_libdir}/udev/rules.d/90-mesh-switch-qos.rules
 }
 
 FILES:${PN} += "${systemd_unitdir}/network/"
 
-# bridge vlan global, ip link ... type bridge : outils complets d'iproute2
-RDEPENDS:${PN} = "iproute2-bridge iproute2-ip"
+# bridge vlan global, ip link ... type bridge, tc : outils complets d'iproute2
+RDEPENDS:${PN} = "iproute2-bridge iproute2-ip iproute2-tc"

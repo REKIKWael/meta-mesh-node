@@ -1,0 +1,53 @@
+#!/bin/sh
+# Qualité de service d'un port du switch br0, comme sur un switch administrable.
+#
+# À l'entrée du port, chaque trame reçoit une priorité selon son port ou son VLAN
+# (classification). À la sortie, le port a trois files d'attente, servies en
+# priorité stricte : la commande d'abord, puis la vidéo, puis le reste. Quand un
+# lien sature, les commandes passent donc devant la vidéo.
+#
+# Lancé par udev dès qu'un port apparaît (90-mesh-switch-qos.rules).
+#
+# Usage : mesh-switch-qos <port> [débit]
+#   débit : débit maximal en sortie du port, 1gbit par défaut (un port Gigabit).
+#   Un débit plus bas simule un lien lent : c'est ce que font les tests.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+port=$1
+debit=${2:-1gbit}
+
+case "$port" in
+    cmd-*|vid-*|trk-*|bat0.10|bat0.20) ;;
+    *) echo "mesh-switch-qos : port inconnu : $port" >&2; exit 1 ;;
+esac
+
+# Priorités internes, sur le modèle des priorités 802.1p
+COMMANDE=6
+VIDEO=4
+
+# 1. Classification, à l'entrée du port
+tc qdisc del dev "$port" clsact 2> /dev/null || true
+tc qdisc add dev "$port" clsact
+case "$port" in
+    cmd-*|bat0.10)      # port d'accès du VLAN 10, ou VLAN 10 venu du maillage
+        tc filter add dev "$port" ingress matchall action skbedit priority $COMMANDE ;;
+    vid-*|bat0.20)      # port d'accès du VLAN 20, ou VLAN 20 venu du maillage
+        tc filter add dev "$port" ingress matchall action skbedit priority $VIDEO ;;
+    trk-*)              # port trunk : selon l'étiquette VLAN de la trame
+        tc filter add dev "$port" ingress protocol 802.1Q flower vlan_id 10 action skbedit priority $COMMANDE
+        tc filter add dev "$port" ingress protocol 802.1Q flower vlan_id 20 action skbedit priority $VIDEO ;;
+esac
+
+# Les ports du maillage (bat0.10, bat0.20) s'arrêtent là : leurs trames
+# repartent par les liens du maillage, qui ont leurs propres files
+case "$port" in bat0.*) exit 0 ;; esac
+
+# 2. Files d'attente, à la sortie du port
+#    htb limite le débit du port ; prio, en dessous, range chaque trame dans une
+#    file selon sa priorité : 6 et 7 dans la file 0 (commande), 4 et 5 dans la
+#    file 1 (vidéo), le reste dans la file 2
+tc qdisc del dev "$port" root 2> /dev/null || true
+tc qdisc add dev "$port" root handle 1: htb default 1
+tc class add dev "$port" parent 1: classid 1:1 htb rate "$debit" quantum 1514
+tc qdisc add dev "$port" parent 1:1 handle 10: prio bands 3 priomap 2 2 2 2 1 1 0 0 2 2 2 2 2 2 2 2

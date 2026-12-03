@@ -1,0 +1,3 @@
+# Qualité de service des ports du switch br0 : posée dès qu'un port apparaît
+# (équipement branché, ou VLAN du maillage créé par systemd-networkd)
+ACTION=="add", SUBSYSTEM=="net", KERNEL=="cmd-*|vid-*|trk-*|bat0.10|bat0.20", RUN+="/usr/sbin/mesh-switch-qos $kernel"
