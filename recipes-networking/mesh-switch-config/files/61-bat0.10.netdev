@@ -1,0 +1,8 @@
+# VLAN 10 (commande) sur le maillage : ses trames traversent BATMAN-adv
+# avec leur étiquette 802.1Q
+[NetDev]
+Name=bat0.10
+Kind=vlan
+
+[VLAN]
+Id=10

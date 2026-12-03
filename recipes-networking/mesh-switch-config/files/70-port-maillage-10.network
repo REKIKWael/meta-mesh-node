@@ -1,0 +1,15 @@
+# bat0.10 : le VLAN 10 (commande) venant du maillage, rattaché au switch
+# comme un port de ce VLAN
+[Match]
+Name=bat0.10
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+Bridge=br0
+LinkLocalAddressing=no
+
+[BridgeVLAN]
+PVID=10
+EgressUntagged=10

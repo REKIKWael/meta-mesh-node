@@ -5,7 +5,8 @@ Driver=e1000
 [Link]
 # BATMAN-adv ajoute son en-tête à chaque trame : 1532 octets évitent
 # la fragmentation (valeur conseillée par le noyau, voir dmesg)
-MTUBytes=1532
+# + 4 octets pour les trames du trunk (VLAN 10 et 20), qui portent une étiquette 802.1Q
+MTUBytes=1536
 
 [Network]
 BatmanAdvanced=bat0

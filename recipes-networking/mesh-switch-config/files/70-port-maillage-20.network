@@ -1,0 +1,15 @@
+# bat0.20 : le VLAN 20 (vidéo) venant du maillage, rattaché au switch
+# comme un port de ce VLAN
+[Match]
+Name=bat0.20
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+Bridge=br0
+LinkLocalAddressing=no
+
+[BridgeVLAN]
+PVID=20
+EgressUntagged=20

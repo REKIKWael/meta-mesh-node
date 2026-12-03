@@ -1,0 +1,8 @@
+# VLAN 20 (vidéo) sur le maillage : ses trames traversent BATMAN-adv
+# avec leur étiquette 802.1Q
+[NetDev]
+Name=bat0.20
+Kind=vlan
+
+[VLAN]
+Id=20
