@@ -16,9 +16,9 @@ Le démon `meshd` reprend la logique d'`iotd` ([meta-iot-gateway](https://github
 | 3 | Adressage et découverte sans serveur (mDNS) | Terminée (01/12/2026) |
 | 4 | Démon meshd en C++ / Qt, échanges pair à pair | Terminée (02/12/2026) |
 | 5 | Switch logiciel : VLAN, trunk par le maillage, multicast, qualité de service | Terminée (03/12/2026) |
-| 6 | Sécurité : MACsec, HMAC, image durcie | Prévue |
-| 7 | Scénarios de test automatisés et mesures | Prévue |
-| 8 | Écran de supervision Qt Quick | Prévue |
+| 6 | Écran de supervision Qt Quick, sur le PC | En cours |
+| 7 | Sécurité : MACsec, HMAC, image durcie | Prévue |
+| 8 | Scénarios de test automatisés et mesures | Prévue |
 
 ## Contenu
 
@@ -226,7 +226,7 @@ Arrivée de E, comptée à partir du moment où node-1 voit E dans BATMAN-adv :
 
 Comme `iotd`, `meshd` a un fichier de configuration (`/etc/meshd.conf`), des messages JSON, un arrêt propre et un service systemd. Il est écrit en **C++20** avec **Qt 6.12 LTS** (Qt Core et Qt Network) et compilé avec CMake (`inherit qt6-cmake`).
 
-**Qt sans interface graphique.** Les nœuds n'ont pas d'écran : `recipes-qt/qtbase/qtbase_%.bbappend` réduit qtbase à `journald zlib` (`PACKAGECONFIG:class-target`). L'image n'a ni Qt Gui ni Qt Widgets, et les messages de Qt vont directement dans journald. L'écran de supervision de l'étape 8 tournera sur un poste à part.
+**Qt sans interface graphique.** Les nœuds n'ont pas d'écran : `recipes-qt/qtbase/qtbase_%.bbappend` réduit qtbase à `journald zlib` (`PACKAGECONFIG:class-target`). L'image n'a ni Qt Gui ni Qt Widgets, et les messages de Qt vont directement dans journald. L'écran de supervision de l'étape 6 tournera sur le PC, en dehors des nœuds.
 
 | Fichier (`src/`) | Rôle |
 | --- | --- |
@@ -472,23 +472,23 @@ Avec la QoS, la file des commandes a envoyé 15 paquets et celle de la vidéo 1 
 
 - Tout est simulé sous QEMU, sur un seul PC : pas de radio ni de matériel réel pour l'instant.
 - Poky est une distribution de référence, pas de production : un produit aurait sa propre distribution.
-- L'image principale n'a encore aucun compte utilisable. `meshd` tourne déjà sous un compte dédié et isolé ; le reste du durcissement (pare-feu, services inutiles, X11 et GLib) arrive à l'étape 6.
+- L'image principale n'a encore aucun compte utilisable. `meshd` tourne déjà sous un compte dédié et isolé ; le reste du durcissement (pare-feu, services inutiles, X11 et GLib) arrive à l'étape 7.
 - Testé uniquement sous Ubuntu 24.04 / WSL2.
 - Pas de KVM sur ce PC (virtualisation imbriquée indisponible sous WSL2) : les nœuds sont émulés et mettent environ 2 minutes à démarrer, un peu plus quand cinq nœuds tournent.
-- Les liens sont des tunnels UDP locaux, sans pertes ni latence réalistes (elles seront simulées avec netem à l'étape 7).
+- Les liens sont des tunnels UDP locaux, sans pertes ni latence réalistes (elles seront simulées avec netem à l'étape 8).
 - Une image démarrée sans carte de maillage n'a pas d'identité : `node-identity` échoue volontairement, ce qui se voit dans `systemctl --failed`.
-- La mesure de bascule est une mesure unique, faite au niveau BATMAN-adv (`batctl ping`) faute d'adressage IP (étape 3) ; elle sera répétée et automatisée à l'étape 7.
+- La mesure de bascule est une mesure unique, faite au niveau BATMAN-adv (`batctl ping`) faute d'adressage IP (étape 3) ; elle sera répétée et automatisée à l'étape 8.
 - Au démarrage, la détection des doublons (ACD, DAD) et la vérification du nom par avahi passent avant que les cartes de maillage rejoignent `bat0` : sous émulation, networkd les configure environ 40 s après avoir créé `bat0`. Elles ne voient alors aucun autre nœud. Elles ne protègent vraiment qu'une adresse ajoutée quand le maillage tourne déjà. Les adresses restent uniques par construction, puisqu'elles viennent de la MAC.
 - En cas de conflit IPv4, networkd 259 recommence le sondage ACD sans fin, environ 5 fois par seconde, sans avertissement dans le journal au niveau par défaut.
 - Les programmes ordinaires résolvent `node-N.local` en IPv4 seulement (`mdns4_minimal`) ; l'IPv6 passe par `avahi-resolve -6`.
 - La BLA est coupée parce qu'aucun réseau local n'est relié au maillage par plus d'un nœud : à l'étape 5, chaque nœud a son propre switch et ses propres équipements. Si un même réseau local était un jour relié par deux nœuds, il faudrait la remettre sur ces nœuds (et accepter la demi-minute sans multicast au démarrage), ou router au lieu de relier par un pont.
 - Deux retards observés juste après le démarrage des nœuds viennent probablement de la même BLA, sans avoir été re-mesurés : un premier ping IPv6 en échec (étape 3, adressage) et un mDNS IPv4 muet au premier test de découverte.
 - Le serveur SSH (dropbear) crée sa clé à la première connexion : environ 8 s sous émulation. Une première connexion avec un délai court (`ConnectTimeout=5`) peut échouer ; la suivante passe.
-- Les messages de vie de `meshd` ne sont ni signés ni chiffrés. Un équipement branché sur le maillage peut se faire passer pour un nœud, ou rejouer d'anciens messages : `meshd` ne rejette que ceux du démarrage précédent. La signature HMAC arrive à l'étape 6.
+- Les messages de vie de `meshd` ne sont ni signés ni chiffrés. Un équipement branché sur le maillage peut se faire passer pour un nœud, ou rejouer d'anciens messages : `meshd` ne rejette que ceux du démarrage précédent. La signature HMAC arrive à l'étape 7.
 - Deux nœuds de même identifiant ne seraient pas repérés par `meshd`. L'identifiant reste unique par construction, puisqu'il vient de la MAC.
 - La position des nœuds est simulée : chacun tourne sur un cercle d'environ 200 m. Il n'y a pas de GPS.
 - Qt coûte environ 15 Mo dans l'image, dont 14,4 Mo pour le paquet qtbase. Ce paquet apporte aussi Qt Sql, Xml, Concurrent et Test, que `meshd` n'utilise pas. Il reste 22 Mo libres sur 149 Mo dans l'image de développement (étape 5).
-- X11 et GLib sont encore dans l'image, à retirer à l'étape 6 :
+- X11 et GLib sont encore dans l'image, à retirer à l'étape 7 :
   - libx11 (1,3 Mo), tirée par l'option x11 de dbus ;
   - GLib (4,7 Mo), tirée par shared-mime-info.
 - Les tests unitaires tournent avec le Qt 6.4 d'Ubuntu, et non avec le Qt 6.12 de l'image. Le code compile avec les deux, mais les tests ne sont pas encore lancés dans Yocto (ptest).
