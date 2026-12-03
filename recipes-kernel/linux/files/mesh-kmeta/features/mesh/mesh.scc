@@ -1,0 +1,7 @@
+# Feature du noyau : options réseau du nœud de maillage (voir mesh.cfg).
+# Ajoutée à KERNEL_FEATURES par linux-yocto_%.bbappend, donc appliquée après
+# les features de la recette (netfilter, nf_tables) : nos valeurs l'emportent.
+define KFEATURE_DESCRIPTION "Mesh node network options"
+define KFEATURE_COMPATIBILITY all
+
+kconf non-hardware mesh.cfg
