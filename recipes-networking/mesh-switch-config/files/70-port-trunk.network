@@ -1,0 +1,18 @@
+# Port trunk : toute interface nommée trk-*. Il transporte les VLAN 10 et 20,
+# chaque trame avec son étiquette 802.1Q. Pas de VLAN natif : une trame arrivée
+# sans étiquette est refusée.
+[Match]
+Name=trk-*
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+Bridge=br0
+LinkLocalAddressing=no
+
+[BridgeVLAN]
+VLAN=10
+
+[BridgeVLAN]
+VLAN=20

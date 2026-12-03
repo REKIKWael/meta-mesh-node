@@ -1,0 +1,15 @@
+# Port d'accès du VLAN 20 (vidéo) : toute interface nommée vid-*.
+# Les trames arrivent et repartent sans étiquette ; le switch les range dans le VLAN 20.
+[Match]
+Name=vid-*
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+Bridge=br0
+LinkLocalAddressing=no
+
+[BridgeVLAN]
+PVID=20
+EgressUntagged=20

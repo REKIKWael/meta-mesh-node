@@ -7,6 +7,7 @@ IMAGE_INSTALL = " \
     packagegroup-core-boot \
     node-identity \
     mesh-network-config \
+    mesh-switch-config \
     avahi-daemon \
     avahi-libnss-mdns \
     meshd \

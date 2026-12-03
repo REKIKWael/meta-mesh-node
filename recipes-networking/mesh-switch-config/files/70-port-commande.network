@@ -1,0 +1,15 @@
+# Port d'accès du VLAN 10 (commande) : toute interface nommée cmd-*.
+# Les trames arrivent et repartent sans étiquette ; le switch les range dans le VLAN 10.
+[Match]
+Name=cmd-*
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+Bridge=br0
+LinkLocalAddressing=no
+
+[BridgeVLAN]
+PVID=10
+EgressUntagged=10

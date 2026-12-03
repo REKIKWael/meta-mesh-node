@@ -1,0 +1,15 @@
+# Switch logiciel du nœud : un bridge avec filtrage VLAN (IEEE 802.1Q),
+# l'équivalent Linux d'un switch administrable
+[NetDev]
+Name=br0
+Kind=bridge
+Description=Switch du nœud (VLAN 10 commande, VLAN 20 vidéo)
+
+[Bridge]
+# Chaque port n'accepte que les VLAN de son profil
+VLANFiltering=yes
+# Aucun VLAN par défaut (VLAN 1) sur un nouveau port : tout port est configuré
+# explicitement par son profil, sinon il ne transmet rien
+DefaultPVID=none
+# Pas de boucle possible à l'intérieur d'un nœud : pas de spanning tree
+STP=no

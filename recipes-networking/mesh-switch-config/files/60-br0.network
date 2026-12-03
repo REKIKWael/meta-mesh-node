@@ -1,0 +1,20 @@
+# Le bridge lui-même, c'est-à-dire le port « processeur » du switch
+[Match]
+Name=br0
+
+[Link]
+# Un switch sans équipement branché n'empêche pas le nœud d'être « en ligne »
+RequiredForOnline=no
+
+[Network]
+# Pas d'adresse IP sur le switch : le nœud s'administre par bat0
+LinkLocalAddressing=no
+ConfigureWithoutCarrier=yes
+
+# Le bridge est membre des VLAN 10 et 20, étiquetés : il en aura besoin pour
+# interroger les abonnés multicast de chaque VLAN (IGMP, étape 5.6)
+[BridgeVLAN]
+VLAN=10
+
+[BridgeVLAN]
+VLAN=20
