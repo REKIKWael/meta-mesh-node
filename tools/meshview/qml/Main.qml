@@ -1,0 +1,88 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Fenêtre principale : bandeau de synthèse, puis un onglet par vue
+ApplicationWindow {
+    id: window
+    width: 1200
+    height: 760
+    visible: true
+    title: qsTr("meshview — supervision du maillage")
+
+    // Thème sombre (style Fusion)
+    palette.window: "#14181d"
+    palette.windowText: "#e6e9ef"
+    palette.base: "#1b2027"
+    palette.alternateBase: "#20262e"
+    palette.text: "#e6e9ef"
+    palette.button: "#262d36"
+    palette.buttonText: "#e6e9ef"
+    palette.highlight: "#3b82f6"
+    palette.highlightedText: "#ffffff"
+    palette.mid: "#2c343e"
+    palette.dark: "#0f1216"
+    palette.light: "#323b46"
+    palette.placeholderText: "#8a93a0"
+
+    // Couleurs d'état, communes à toutes les vues
+    readonly property color okColor: "#22c55e"
+    readonly property color warnColor: "#f59e0b"
+    readonly property color badColor: "#ef4444"
+    readonly property color mutedColor: "#8a93a0"
+
+    readonly property var nodes: supervisor.nodes
+    readonly property int reachableCount: nodes.filter(n => n.reachable).length
+    readonly property int upCount: nodes.filter(n => n.mesh === "up").length
+
+    header: ToolBar {
+        background: Rectangle { color: "#0f1216" }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            spacing: 24
+            Label {
+                text: qsTr("Supervision du maillage")
+                font.pixelSize: 20
+                font.bold: true
+            }
+            Item { Layout.fillWidth: true }
+            Label {
+                text: qsTr("%1 nœuds en ligne dans le maillage").arg(window.upCount)
+                color: window.upCount === window.nodes.length && window.nodes.length > 0 ? window.okColor : window.warnColor
+            }
+            Label {
+                text: qsTr("%1 sur %2 joignables par l'écran").arg(window.reachableCount).arg(window.nodes.length)
+                color: window.reachableCount === window.nodes.length && window.nodes.length > 0 ? window.okColor : window.warnColor
+            }
+            Label {
+                text: qsTr("rafraîchi toutes les %1 s").arg(supervisor.intervalMs / 1000)
+                color: window.mutedColor
+            }
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 12
+        spacing: 8
+
+        TabBar {
+            id: tabs
+            Layout.fillWidth: true
+            currentIndex: initialTab
+            TabButton { text: qsTr("Nœuds") }
+        }
+
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: tabs.currentIndex
+
+            NodesView {
+                nodes: window.nodes
+            }
+        }
+    }
+}
