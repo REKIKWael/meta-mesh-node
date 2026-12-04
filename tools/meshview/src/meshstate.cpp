@@ -90,6 +90,16 @@ void MeshState::addAlert(Alert::Kind kind, int subject, const QString &observer,
         m_alerts.removeLast();
 }
 
+int MeshState::acknowledgeAll()
+{
+    int count = 0;
+    for (Alert &a : m_alerts) {
+        count += !a.acknowledged;
+        a.acknowledged = true;
+    }
+    return count;
+}
+
 void MeshState::comparePeers(const NodeSnapshot &before, const NodeSnapshot &after, qint64 nowMs,
                              const QDateTime &now)
 {

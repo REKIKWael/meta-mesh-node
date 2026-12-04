@@ -30,7 +30,7 @@ qt_add_executable(meshview
 qt_add_qml_module(meshview
     URI MeshView
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/MapView.qml qml/NodesView.qml
+    QML_FILES qml/Main.qml qml/MapView.qml qml/NodesView.qml qml/AlertsView.qml
 )
 target_compile_definitions(meshview PRIVATE MESHVIEW_VERSION="${PROJECT_VERSION}")
 target_link_libraries(meshview PRIVATE meshviewcore Qt6::Network Qt6::Quick Qt6::QuickControls2)

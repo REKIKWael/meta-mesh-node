@@ -117,11 +117,18 @@ void Supervisor::publish()
             {QStringLiteral("subject"), a.subject},
             {QStringLiteral("text"), a.text},
             {QStringLiteral("observers"), a.observers},
+            {QStringLiteral("acknowledged"), a.acknowledged},
         });
     }
     m_alerts = alerts;
 
     emit changed();
+}
+
+void Supervisor::acknowledgeAlerts()
+{
+    if (m_state.acknowledgeAll() > 0)
+        publish();
 }
 
 QVariantMap Supervisor::nodeDetail(int id) const

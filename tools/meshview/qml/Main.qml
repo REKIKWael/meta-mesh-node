@@ -24,17 +24,24 @@ ApplicationWindow {
     palette.dark: "#0f1216"
     palette.light: "#323b46"
     palette.placeholderText: "#8a93a0"
+    // Contrôles désactivés (bouton « Tout acquitter » sans alerte en attente)
+    palette.disabled.buttonText: "#5b6470"
+    palette.disabled.windowText: "#5b6470"
+    palette.disabled.text: "#5b6470"
 
     // Couleurs d'état, communes à toutes les vues
     readonly property color okColor: "#22c55e"
     readonly property color warnColor: "#f59e0b"
     readonly property color badColor: "#ef4444"
     readonly property color mutedColor: "#8a93a0"
+    readonly property color infoColor: "#60a5fa"
 
     readonly property var nodes: supervisor.nodes
     property int selectedId: 1                 // nœud choisi, commun à toutes les vues
     readonly property int reachableCount: nodes.filter(n => n.reachable).length
     readonly property int upCount: nodes.filter(n => n.mesh === "up").length
+    readonly property int pendingAlerts: supervisor.alerts.filter(a => !a.acknowledged).length
+    readonly property bool pendingCritical: supervisor.alerts.some(a => !a.acknowledged && a.level === "critical")
 
     header: ToolBar {
         background: Rectangle { color: "#0f1216" }
@@ -58,6 +65,12 @@ ApplicationWindow {
                 color: window.reachableCount === window.nodes.length && window.nodes.length > 0 ? window.okColor : window.warnColor
             }
             Label {
+                visible: window.pendingAlerts > 0
+                text: qsTr("%1 alerte(s) à acquitter").arg(window.pendingAlerts)
+                color: window.pendingCritical ? window.badColor : window.warnColor
+                font.bold: true
+            }
+            Label {
                 text: qsTr("rafraîchi toutes les %1 s").arg(supervisor.intervalMs / 1000)
                 color: window.mutedColor
             }
@@ -75,6 +88,9 @@ ApplicationWindow {
             currentIndex: initialTab
             TabButton { text: qsTr("Carte") }
             TabButton { text: qsTr("Nœuds") }
+            TabButton {
+                text: window.pendingAlerts > 0 ? qsTr("Alertes (%1)").arg(window.pendingAlerts) : qsTr("Alertes")
+            }
         }
 
         StackLayout {
@@ -93,6 +109,11 @@ ApplicationWindow {
                 nodes: window.nodes
                 selectedId: window.selectedId
                 onNodeSelected: id => window.selectedId = id
+            }
+
+            AlertsView {
+                alerts: supervisor.alerts
+                onAcknowledgeRequested: supervisor.acknowledgeAlerts()
             }
         }
     }

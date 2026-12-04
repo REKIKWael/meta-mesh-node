@@ -272,6 +272,28 @@ private slots:
         QCOMPARE(state.links(100000).size(), 0);
     }
 
+    void acknowledgement()
+    {
+        MeshState state = firstRound();
+        state.update(withPeer(1, 3, QStringLiteral("lost")), 5000, t0.addSecs(5));
+        QVERIFY(!state.alerts().first().acknowledged);
+        QCOMPARE(state.acknowledgeAll(), 1);
+        QCOMPARE(state.acknowledgeAll(), 0);            // déjà acquittée
+        QVERIFY(state.alerts().first().acknowledged);
+
+        // Un nouveau témoin de la même perte ne la fait pas revenir
+        state.update(withPeer(2, 3, QStringLiteral("lost")), 6000, t0.addSecs(6));
+        QCOMPARE(state.alerts().size(), 1);
+        QVERIFY(state.alerts().first().acknowledged);
+        QCOMPARE(state.alerts().first().observers.size(), 2);
+
+        // Une nouvelle alerte arrive non acquittée
+        state.update(withPeer(1, 3, QStringLiteral("up")), 7000, t0.addSecs(7));
+        QCOMPARE(state.alerts().size(), 2);
+        QVERIFY(!state.alerts().first().acknowledged);
+        QVERIFY(state.alerts().last().acknowledged);
+    }
+
     void alertsAreCapped()
     {
         MeshState state = firstRound();

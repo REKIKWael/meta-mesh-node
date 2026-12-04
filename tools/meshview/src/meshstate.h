@@ -47,6 +47,7 @@ struct Alert {
     QString text;
     QStringList observers;          // nœuds qui l'ont constaté ; « écran » pour l'écran
     qint64 atMs = 0;                // horloge monotone de l'écran, pour regrouper les témoins
+    bool acknowledged = false;      // acquittée par l'opérateur
 };
 
 // Port d'un nœud, avec son débit déduit de deux relevés successifs
@@ -76,6 +77,9 @@ public:
     QList<PortStatus> ports(int id) const;
     QList<Subscription> subscriptions(int id) const;
     const QList<Alert> &alerts() const { return m_alerts; }    // la plus récente en premier
+    // Acquitte toutes les alertes présentes ; un nouveau témoin d'une alerte
+    // acquittée ne la fait pas revenir. Retourne le nombre d'alertes acquittées.
+    int acknowledgeAll();
 
     static constexpr int MaxAlerts = 500;
     static constexpr qint64 GroupWindowMs = 60000;              // regroupement des témoins

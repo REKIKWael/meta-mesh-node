@@ -37,6 +37,8 @@ public:
 
     // Ports et abonnements multicast d'un nœud (vue « switch et vidéo »)
     Q_INVOKABLE QVariantMap nodeDetail(int id) const;
+    // Acquitte toutes les alertes présentes (bouton de la vue « alertes »)
+    Q_INVOKABLE void acknowledgeAlerts();
 
 signals:
     void changed();
