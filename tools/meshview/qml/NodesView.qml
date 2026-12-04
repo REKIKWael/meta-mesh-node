@@ -6,6 +6,8 @@ import QtQuick.Layouts
 Item {
     id: view
     property var nodes: []
+    property int selectedId: -1
+    signal nodeSelected(int id)
 
     // Largeur de chaque colonne, en part de la largeur totale
     readonly property var columns: [0.12, 0.2, 0.3, 0.14, 0.1, 0.14]
@@ -51,7 +53,12 @@ Item {
                 required property int index
                 width: list.width
                 height: 56
-                color: index % 2 ? palette.alternateBase : palette.base
+                color: modelData.id === view.selectedId ? "#24324a" : index % 2 ? palette.alternateBase : palette.base
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: view.nodeSelected(modelData.id)
+                }
 
                 Row {
                     anchors.fill: parent

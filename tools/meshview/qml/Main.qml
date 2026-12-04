@@ -32,6 +32,7 @@ ApplicationWindow {
     readonly property color mutedColor: "#8a93a0"
 
     readonly property var nodes: supervisor.nodes
+    property int selectedId: 1                 // nœud choisi, commun à toutes les vues
     readonly property int reachableCount: nodes.filter(n => n.reachable).length
     readonly property int upCount: nodes.filter(n => n.mesh === "up").length
 
@@ -72,6 +73,7 @@ ApplicationWindow {
             id: tabs
             Layout.fillWidth: true
             currentIndex: initialTab
+            TabButton { text: qsTr("Carte") }
             TabButton { text: qsTr("Nœuds") }
         }
 
@@ -80,8 +82,17 @@ ApplicationWindow {
             Layout.fillHeight: true
             currentIndex: tabs.currentIndex
 
+            MapView {
+                nodes: window.nodes
+                links: supervisor.links
+                selectedId: window.selectedId
+                onNodeSelected: id => window.selectedId = id
+            }
+
             NodesView {
                 nodes: window.nodes
+                selectedId: window.selectedId
+                onNodeSelected: id => window.selectedId = id
             }
         }
     }
