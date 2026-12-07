@@ -34,6 +34,30 @@ bool MeshState::isFresh(const Entry &e, qint64 nowMs) const
     return e.reachable && nowMs - e.receivedMs < m_reachableWindowMs;
 }
 
+bool MeshState::seenUpElsewhere(int subject, int observer, qint64 nowMs) const
+{
+    for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it) {
+        if (it.key() == observer || it.key() == subject || !isFresh(*it, nowMs))
+            continue;
+        for (const PeerView &p : it->snapshot.peers) {
+            if (p.id == subject && p.up)
+                return true;
+        }
+    }
+    return false;
+}
+
+bool MeshState::hasRecentAlert(Alert::Kind kind, int subject, qint64 nowMs) const
+{
+    for (const Alert &a : m_alerts) {
+        if (nowMs - a.atMs > GroupWindowMs)
+            break;
+        if (a.kind == kind && a.subject == subject)
+            return true;
+    }
+    return false;
+}
+
 QString MeshState::nameOf(int id) const
 {
     const QString name = m_names.value(id);
@@ -110,7 +134,12 @@ void MeshState::comparePeers(const NodeSnapshot &before, const NodeSnapshot &aft
     for (const PeerView &p : after.peers) {
         const auto it = previous.constFind(p.id);
         if (it == previous.cend()) {
-            if (p.up)
+            // Pair absent de la table précédente. Si un autre témoin à jour le
+            // voit déjà en ligne, c'est l'observateur qui le découvre (son meshd
+            // vient de redémarrer, table vide) : pas d'alerte. Sinon, c'est un
+            // nœud qui arrive ; les témoins suivants rejoignent l'alerte.
+            if (p.up && (hasRecentAlert(Alert::Kind::Joined, p.id, nowMs)
+                         || !seenUpElsewhere(p.id, after.id, nowMs)))
                 addAlert(Alert::Kind::Joined, p.id, after.name, nowMs, now);
             continue;
         }

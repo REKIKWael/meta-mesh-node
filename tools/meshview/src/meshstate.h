@@ -101,6 +101,9 @@ private:
     QString nameOf(int id) const;
     // Document récent et dernière tentative réussie : ses informations comptent
     bool isFresh(const Entry &e, qint64 nowMs) const;
+    // Un autre témoin à jour que l'observateur voit-il ce nœud en ligne ?
+    bool seenUpElsewhere(int subject, int observer, qint64 nowMs) const;
+    bool hasRecentAlert(Alert::Kind kind, int subject, qint64 nowMs) const;
 
     QHash<int, Entry> m_entries;        // nœuds dont l'écran a reçu au moins un document
     QHash<int, QString> m_names;        // noms connus, y compris par les autres nœuds

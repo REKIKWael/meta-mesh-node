@@ -2,6 +2,7 @@
 #include "samples.h"
 
 #include <QJsonArray>
+#include <functional>
 #include <QTest>
 
 // Fusion des documents : états, liens, débits et alertes. Temps simulé.
@@ -48,6 +49,29 @@ class TstMeshState : public QObject
         meshd.insert(u"peers", peers);
         doc.insert(u"meshd", meshd);
         return parse(doc);
+    }
+
+    // Document d'un nœud du premier tour, avec une table des pairs modifiée
+    static NodeSnapshot withPeers(int observer, const std::function<void(QJsonArray &)> &change)
+    {
+        QJsonObject doc = loadSamples().at(observer - 1).doc;
+        QJsonObject meshd = doc.value(u"meshd").toObject();
+        QJsonArray peers = meshd.value(u"peers").toArray();
+        change(peers);
+        meshd.insert(u"peers", peers);
+        doc.insert(u"meshd", meshd);
+        return parse(doc);
+    }
+
+    // Ajoute node-5, copié sur le premier pair de la table
+    static void addNode5(QJsonArray &peers)
+    {
+        QJsonObject p = peers.first().toObject();
+        p.insert(u"id", 5);
+        p.insert(u"name", QStringLiteral("node-5"));
+        p.insert(u"boot", 12345);
+        p.insert(u"state", QStringLiteral("up"));
+        peers.append(p);
     }
 
 private slots:
@@ -292,6 +316,30 @@ private slots:
         QCOMPARE(state.alerts().size(), 2);
         QVERIFY(!state.alerts().first().acknowledged);
         QVERIFY(state.alerts().last().acknowledged);
+    }
+
+    void observerRestartIsNotAJoin()
+    {
+        // meshd redémarre sur node-3 : sa table repart vide, puis se remplit.
+        // Les autres nœuds n'ont jamais quitté le maillage : aucune alerte.
+        MeshState state = firstRound();
+        state.update(withPeers(3, [](QJsonArray &peers) { peers = QJsonArray(); }), 5000, t0.addSecs(5));
+        state.update(parse(loadSamples().at(2).doc), 7000, t0.addSecs(7));
+        QVERIFY(state.alerts().isEmpty());
+    }
+
+    void newNodeJoins()
+    {
+        // node-5 arrive : vu d'abord par node-1, puis par node-2 : une seule alerte
+        MeshState state = firstRound();
+        state.update(withPeers(1, addNode5), 5000, t0.addSecs(5));
+        QCOMPARE(state.alerts().size(), 1);
+        QCOMPARE(state.alerts().first().kind, Alert::Kind::Joined);
+        QCOMPARE(state.alerts().first().subject, 5);
+        state.update(withPeers(2, addNode5), 6000, t0.addSecs(6));
+        QCOMPARE(state.alerts().size(), 1);
+        QCOMPARE(state.alerts().first().observers,
+                 QStringList({QStringLiteral("node-1"), QStringLiteral("node-2")}));
     }
 
     void alertsAreCapped()
