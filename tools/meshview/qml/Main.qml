@@ -37,7 +37,7 @@ ApplicationWindow {
     readonly property color infoColor: "#60a5fa"
 
     readonly property var nodes: supervisor.nodes
-    property int selectedId: 1                 // nœud choisi, commun à toutes les vues
+    property int selectedId: initialNode       // nœud choisi, commun à toutes les vues
     readonly property int reachableCount: nodes.filter(n => n.reachable).length
     readonly property int upCount: nodes.filter(n => n.mesh === "up").length
     readonly property int pendingAlerts: supervisor.alerts.filter(a => !a.acknowledged).length
@@ -88,6 +88,7 @@ ApplicationWindow {
             currentIndex: initialTab
             TabButton { text: qsTr("Carte") }
             TabButton { text: qsTr("Nœuds") }
+            TabButton { text: qsTr("Switch et vidéo") }
             TabButton {
                 text: window.pendingAlerts > 0 ? qsTr("Alertes (%1)").arg(window.pendingAlerts) : qsTr("Alertes")
             }
@@ -106,6 +107,12 @@ ApplicationWindow {
             }
 
             NodesView {
+                nodes: window.nodes
+                selectedId: window.selectedId
+                onNodeSelected: id => window.selectedId = id
+            }
+
+            SwitchView {
                 nodes: window.nodes
                 selectedId: window.selectedId
                 onNodeSelected: id => window.selectedId = id

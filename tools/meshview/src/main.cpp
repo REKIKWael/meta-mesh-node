@@ -63,7 +63,9 @@ int main(int argc, char *argv[])
         QStringLiteral("Délai avant la capture, en secondes."), QStringLiteral("s"), QStringLiteral("8"));
     const QCommandLineOption tabOpt(QStringLiteral("tab"),
         QStringLiteral("Onglet affiché au démarrage (0 : le premier)."), QStringLiteral("n"), QStringLiteral("0"));
-    parser.addOptions({nodesOpt, intervalOpt, captureOpt, delayOpt, tabOpt});
+    const QCommandLineOption nodeOpt(QStringLiteral("node"),
+        QStringLiteral("Nœud sélectionné au démarrage."), QStringLiteral("id"), QStringLiteral("1"));
+    parser.addOptions({nodesOpt, intervalOpt, captureOpt, delayOpt, tabOpt, nodeOpt});
     parser.process(app);
 
     const auto endpoints = parseEndpoints(parser.value(nodesOpt));
@@ -79,6 +81,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("supervisor"), &supervisor);
     engine.rootContext()->setContextProperty(QStringLiteral("initialTab"), parser.value(tabOpt).toInt());
+    engine.rootContext()->setContextProperty(QStringLiteral("initialNode"), parser.value(nodeOpt).toInt());
     // Qt 6.4 : chargement par le chemin de ressource (loadFromModule arrive en 6.5)
     engine.load(QUrl(QStringLiteral("qrc:/MeshView/qml/Main.qml")));
     if (engine.rootObjects().isEmpty())
