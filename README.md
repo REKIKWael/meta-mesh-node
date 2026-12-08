@@ -6,6 +6,10 @@ Projet personnel (novembre-décembre 2026). Yocto Project **6.0 « Wrynose » (L
 
 Le démon `meshd` reprend la logique d'`iotd` ([meta-iot-gateway](https://github.com/REKIKWael/meta-iot-gateway)), réécrite en C++ avec Qt.
 
+![Écran de supervision meshview : les quatre nœuds du banc de test, dessinés comme leurs switchs, avec leurs équipements, leurs adresses IPv6 et leur trafic](docs/meshview-synoptique.png)
+
+*L'écran de supervision (étape 6), sur les quatre nœuds émulés, pendant des flux vidéo et de commande : chaque nœud est dessiné comme son switch, entouré de ses équipements, avec leurs adresses IPv6 et leur trafic. Les liens du maillage portent leur qualité (tq) dans chaque sens.*
+
 ## État du projet
 
 | Étape | Contenu | État |
@@ -16,7 +20,7 @@ Le démon `meshd` reprend la logique d'`iotd` ([meta-iot-gateway](https://github
 | 3 | Adressage et découverte sans serveur (mDNS) | Terminée (01/12/2026) |
 | 4 | Démon meshd en C++ / Qt, échanges pair à pair | Terminée (02/12/2026) |
 | 5 | Switch logiciel : VLAN, trunk par le maillage, multicast, qualité de service | Terminée (03/12/2026) |
-| 6 | Écran de supervision Qt Quick, sur le PC | En cours |
+| 6 | Écran de supervision Qt Quick, sur le PC | Terminée (08/12/2026) |
 | 7 | Sécurité : MACsec, HMAC, image durcie | Prévue |
 | 8 | Scénarios de test automatisés et mesures | Prévue |
 
@@ -32,19 +36,22 @@ meta-mesh-node/
 ├── recipes-connectivity/avahi/      # avahi limité à bat0 et annonce du service _meshd._udp
 ├── recipes-kernel/linux/            # feature mesh : BATMAN-adv, bridge/VLAN, IGMP snooping, QoS, nftables, MACsec, netem
 ├── recipes-mesh/meshd/              # démon meshd (C++20, Qt 6), service systemd isolé, tests Qt Test
+├── recipes-mesh/mesh-status/        # mesh-statusd : état du nœud pour l'écran de supervision (port 4243, carte d'administration)
 ├── recipes-networking/
 │   ├── batctl/                      # outil d'administration de BATMAN-adv (2025.4)
-│   ├── mesh-lan-sim/                # équipements simulés sur le switch (image de dev) : sources vidéo, calculateur, postes
+│   ├── mesh-lan-sim/                # équipements simulés sur le switch (image de dev) : sources vidéo, calculateur, postes, inventaire
 │   ├── mesh-network-config/         # bat0 et cartes de maillage configurées par systemd-networkd
 │   └── mesh-switch-config/          # switch br0 : VLAN, profils de port, trunk par le maillage, IGMP snooping, QoS
 ├── recipes-qt/qtbase/               # Qt sans interface graphique, journaux vers journald
-└── scripts/
-    ├── build.sh                     # sources figées, configuration et build
-    ├── run-node.sh                  # lance un nœud QEMU et ses liens
-    └── topology.sh                  # lance les quatre nœuds en losange dans tmux, ajoute le nœud 5 en marche
+├── scripts/
+│   ├── build.sh                     # sources figées, configuration et build
+│   ├── run-node.sh                  # lance un nœud QEMU et ses liens
+│   └── topology.sh                  # lance les quatre nœuds en losange dans tmux, ajoute le nœud 5 en marche
+├── tools/meshview/                  # écran de supervision sur le PC (C++20, Qt Quick), tests Qt Test, rejeu sans QEMU
+└── docs/                            # capture de l'écran
 ```
 
-- **`mesh-node-image`** : système minimal (base de `core-image-minimal`) avec avahi, la résolution des noms `.local`, le démon `meshd` et le switch logiciel, compte root verrouillé, pas de serveur SSH. La recette **refuse** les options qui ouvrent l'accès root (`empty-root-password`, `allow-empty-password`, `allow-root-login`, `serial-autologin-root`), même si elles arrivent par `EXTRA_IMAGE_FEATURES` dans `local.conf` : l'image est alors ignorée, avec un message clair.
+- **`mesh-node-image`** : système minimal (base de `core-image-minimal`) avec avahi, la résolution des noms `.local`, le démon `meshd`, le switch logiciel et `mesh-statusd`, compte root verrouillé, pas de serveur SSH. La recette **refuse** les options qui ouvrent l'accès root (`empty-root-password`, `allow-empty-password`, `allow-root-login`, `serial-autologin-root`), même si elles arrivent par `EXTRA_IMAGE_FEATURES` dans `local.conf` : l'image est alors ignorée, avec un message clair.
 - **`mesh-node-image-dev`** : reprend l'image principale avec `require` et ajoute root sans mot de passe, dropbear, les outils de test (`iproute2` complet, `batctl`, `avahi-utils`, `iperf2`, `tcpdump`) et les équipements simulés de l'étape 5. Pour le développement et les tests uniquement.
 - Les deux images écartent `busybox-syslog` (`BAD_RECOMMENDATIONS`) : journald reçoit déjà tous les journaux, noyau compris (voir l'étape 3).
 
@@ -122,7 +129,7 @@ node-1 (A)        node-3 (C)
 
 - Chaque nœud est une machine QEMU démarrée depuis la même image, en mode `snapshot`.
 - Chaque trait est un lien Ethernet point à point : un tunnel UDP sur `127.0.0.1` (`-netdev dgram`). Il n'y a pas de connexion à maintenir, donc un nœud peut s'arrêter et redémarrer dans n'importe quel ordre.
-- Une carte de maillage `e1000` par voisin, de MAC `02:00:00:00:<id>:<voisin>`, et une carte d'administration `virtio` (slirp), avec SSH sur le port `2200 + id` du PC.
+- Une carte de maillage `e1000` par voisin, de MAC `02:00:00:00:<id>:<voisin>`, et une carte d'administration `virtio` (slirp), avec SSH sur le port `2200 + id` du PC et l'état du nœud pour l'écran de supervision (étape 6) sur le port `2300 + id`.
 - Au démarrage, le service `node-identity` lit la MAC de maillage et en déduit le nom `node-<id>`, le fichier `/run/node-identity/env` et les adresses de `bat0` (étape 3).
 - E (`node-5`) n'est pas lancé au départ. Ses liens avec C et D existent dès le démarrage de C et D : tant que E est éteint, ce qu'ils y envoient se perd, comme sur un câble branché dans le vide.
 
@@ -226,7 +233,7 @@ Arrivée de E, comptée à partir du moment où node-1 voit E dans BATMAN-adv :
 
 Comme `iotd`, `meshd` a un fichier de configuration (`/etc/meshd.conf`), des messages JSON, un arrêt propre et un service systemd. Il est écrit en **C++20** avec **Qt 6.12 LTS** (Qt Core et Qt Network) et compilé avec CMake (`inherit qt6-cmake`).
 
-**Qt sans interface graphique.** Les nœuds n'ont pas d'écran : `recipes-qt/qtbase/qtbase_%.bbappend` réduit qtbase à `journald zlib` (`PACKAGECONFIG:class-target`). L'image n'a ni Qt Gui ni Qt Widgets, et les messages de Qt vont directement dans journald. L'écran de supervision de l'étape 6 tournera sur le PC, en dehors des nœuds.
+**Qt sans interface graphique.** Les nœuds n'ont pas d'écran : `recipes-qt/qtbase/qtbase_%.bbappend` réduit qtbase à `journald zlib` (`PACKAGECONFIG:class-target`). L'image n'a ni Qt Gui ni Qt Widgets, et les messages de Qt vont directement dans journald. L'écran de supervision de l'étape 6 tourne sur le PC, en dehors des nœuds.
 
 | Fichier (`src/`) | Rôle |
 | --- | --- |
@@ -396,6 +403,8 @@ Le service `mesh-lan-sim` crée au démarrage 6 équipements par nœud. Chacun e
 
 Un poste reçoit la vidéo (VLAN 20) et envoie des commandes (VLAN 10) : il gère lui-même ses VLAN, avec une interface étiquetée par VLAN (`eth0.10`, `eth0.20`) sur un seul câble.
 
+**Depuis l'étape 6**, chaque équipement a aussi une adresse IPv6 par VLAN, dans le préfixe ULA du maillage : `fd25:803c:29e7:<VLAN>::<N>:<n>/64`, par exemple `fd25:803c:29e7:20::1:1` pour `cam1` de node-1. Au démarrage, `mesh-lan-sim` écrit l'inventaire des équipements, de leur port et de leurs adresses dans `/run/mesh-lan-sim/devices.json`, pour l'écran de supervision.
+
 **La vidéo est simulée** par des flux UDP multicast à débit constant (`iperf2`), un groupe par source : `239.1.1.1` pour `cam1`, `239.1.1.2` pour `cam2`. Le switch ne lit que les en-têtes (VLAN, groupe, priorité) : pour lui, c'est de la vidéo. Les tests utilisent 1 Mbit/s par flux.
 
 ### Multicast : IGMP snooping
@@ -422,7 +431,7 @@ mesh-lan-sim status                 # équipements simulés et leurs adresses
 ip netns exec calc ping 10.10.3.1   # du calculateur de node-1 à celui de node-3
 ```
 
-## Tests de l'étape 5 (02 et 03/12/2026)
+## Tests de l'étape 5 (03/12/2026)
 
 | Test | Action | Résultat |
 | --- | --- | --- |
@@ -468,6 +477,105 @@ Avec la QoS, la file des commandes a envoyé 15 paquets et celle de la vidéo 1 
 - **Le service du snooping abandonnait trop tôt.** Il attendait `br0` 30 s au plus, alors que networkd, sous émulation, a mis jusqu'à 101 s à le configurer. Le service attend maintenant `br0` avec `systemd-networkd-wait-online` (10 min au plus), sans consommer de processeur : les 30 essais en avaient pris 20 s.
 - **`mesh-lan-sim` ne pouvait pas redémarrer** (`File exists`) : le noyau supprime un espace de noms en différé. Le script supprime d'abord la paire veth, ce qui est immédiat.
 
+## Écran de supervision (étape 6)
+
+L'écran montre en direct l'état du maillage et des switchs : les nœuds en ligne, la qualité de chaque lien, les ports, les flux vidéo, les adresses et les alertes. Il tourne sur le PC. Chaque nœud lui fournit son état par un petit démon, `mesh-statusd`.
+
+```
+PC                                               nœud N (QEMU)
+meshview ── TCP 127.0.0.1:(2300 + N) ── QEMU ──► eth0 (administration), port 4243 ──► mesh-statusd
+(Qt Quick, un relevé toutes les 2 s)                                                  ├── /run/meshd/peers.json
+                                                                                      ├── /run/mesh-lan-sim/devices.json
+                                                                                      └── batctl, bridge, ip (5 s au plus)
+```
+
+### mesh-statusd, sur chaque nœud
+
+| Point | Choix |
+| --- | --- |
+| Lancement | par `mesh-status.socket`, à la première connexion ; le socket n'écoute que sur la carte d'administration (`BindToDevice=eth0`) ; le démon s'arrête seul après 2 min sans connexion |
+| Réponse | un document JSON sur une ligne, puis la connexion se ferme |
+| Fraîcheur | `peers.json` et l'inventaire sont relus à chaque connexion ; `batctl`, `bridge` et `ip` sont relancés au plus toutes les 5 s, en arrière-plan. Le démon répond avec les sorties précédentes : seule la première connexion attend les outils |
+| Compte | utilisateur temporaire (`DynamicUser`), avec un seul droit, `CAP_NET_ADMIN`, que le noyau exige pour lire les tables de BATMAN-adv ; bac à sable systemd complet |
+| Code | C++20 et Qt 6 (Core, Network), dans `recipes-mesh/mesh-status/files/mesh-statusd/` |
+
+| Champ du document | Source |
+| --- | --- |
+| `meshd` | `/run/meshd/peers.json` : pairs, état, position simulée, compteurs |
+| `addresses` | `ip -j addr show dev bat0` : adresses IPv4, IPv6 ULA et lien-local du nœud |
+| `devices` | `/run/mesh-lan-sim/devices.json` : équipements, port et adresses (image de développement) |
+| `originators` | `batctl meshif bat0 oj` : voisins et qualité des liens (tq) |
+| `vlans`, `mdb` | `bridge -j vlan show`, `bridge -j mdb show` : VLAN des ports et abonnements multicast |
+| `ports` | `ip -j -s link show master br0` : ports du switch, état et compteurs |
+| `tools_age_ms` | âge des sorties des outils |
+
+- **Un démon qui reste lancé**, plutôt qu'un programme par connexion : sous émulation, un service lancé à chaque connexion mettait 4,4 à 6,5 s à répondre. Le démon répond en 0,1 à 0,3 s.
+- **Une partie absente ou mal formée** vaut `null` (`meshd`) ou une liste vide, sans empêcher l'envoi du reste.
+- **L'inventaire des équipements** : un switch de niveau 2 ne connaît pas les adresses IP des équipements, seulement leurs MAC. `mesh-lan-sim` relève donc les adresses dans chaque équipement au démarrage, et `mesh-statusd` les transmet. Sur du matériel, ce serait le plan d'adressage.
+
+### meshview, sur le PC
+
+| Onglet | Contenu |
+| --- | --- |
+| Synoptique | chaque nœud dans un coin, dessiné comme son switch : les sources (caméras, calculateur) à gauche, les postes à droite, avec leurs adresses IPv6, l'état et le trafic de chaque port. Les liens du maillage portent leur tq dans chaque sens. À droite, les détails du nœud choisi |
+| Nœuds | joignable ou non par l'écran, état dans le maillage avec les nœuds qui le voient en ligne ou perdu, temps de fonctionnement, messages manqués, âge des données |
+| Switch et vidéo | ports du nœud choisi (équipement, rôle, VLAN, état, débits entrant et sortant) et abonnements multicast, regroupés par groupe, dont ceux envoyés par le maillage |
+| Alertes | nœud perdu, revenu, redémarré, injoignable par l'écran ; acquittement et filtre |
+
+- **L'état d'un nœud dans le maillage** vient de ce qu'en disent les autres nœuds, par leur `meshd`. Seuls comptent les témoins dont l'écran a reçu un document récent (moins de 20 s).
+- **Les alertes** sont déduites des changements d'état, depuis le lancement de l'écran. Une même alerte constatée par plusieurs nœuds en moins de 60 s n'en fait qu'une, avec la liste de ses témoins ; 500 alertes au plus. Un pair qui réapparaît dans la table d'un nœud ne compte comme « a rejoint » que si aucun autre témoin à jour ne le voit déjà en ligne : sinon, c'est ce nœud qui vient de redémarrer et qui redécouvre ses pairs.
+- **Les débits** sont la différence des compteurs entre deux relevés, datés par le nœud.
+- **La disposition** est fixe : le premier nœud en haut à gauche, puis dans le sens des aiguilles d'une montre ; au-delà de quatre, au centre.
+
+```bash
+sudo apt-get install cmake qt6-base-dev qt6-declarative-dev qml6-module-qtqml qml6-module-qtquick-window \
+    qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-shapes   # Qt 6.4 d'Ubuntu 24.04
+cmake -S tools/meshview -B ~/meshview-build -DMESHVIEW_TESTS=ON
+cmake --build ~/meshview-build -j$(nproc)
+ctest --test-dir ~/meshview-build --output-on-failure
+QT_QPA_PLATFORM=xcb ~/meshview-build/meshview     # nœuds 1 à 5 sur 127.0.0.1:2301 à 2305
+```
+
+- `QT_QPA_PLATFORM=xcb` : sous WSLg, pour avoir une barre de titre.
+- Options : `--nodes 1=127.0.0.1:2301,…`, `--interval` (en secondes), `--node` et `--tab` (affichage au démarrage), `--capture image.png --capture-delay 30`.
+- **Sans QEMU** : `python3 tools/meshview/rejeu.py` rejoue des documents relevés sur les nœuds (ports 2401 à 2404), avec des flux simulés, et peut simuler la panne d'un nœud (`--panne 3:20:60`).
+
+Tests unitaires (Qt Test), sur le PC :
+- `mesh-statusd` : assemblage du document et replis, identité du nœud, cache des outils ;
+- `meshview` : lecture des documents, sur 8 documents réels relevés sur les nœuds ; fusion des témoins, liens et alertes, avec un temps simulé ; dialogue avec un faux `mesh-statusd` (document, refus, fermeture sans données, nœud muet).
+
+## Tests de l'étape 6 (03 au 08/12/2026)
+
+| Test | Action | Résultat |
+| --- | --- | --- |
+| Tests unitaires | `ctest` sur le PC (Qt 6.4) | tous réussis ; totaux de Qt Test : `mesh-statusd` 13 + 9 + 6, `meshview` 19 + 19 + 6 |
+| Efficacité des tests unitaires | 2 erreurs remises une à une dans le code : fausse alerte « a rejoint » après un redémarrage, lecture d'un socket fermé | chacune fait échouer son test |
+| Temps de réponse | document demandé depuis le PC, à froid puis à chaud | premier document en 9,6 à 14,7 s (démarrage du démon et premiers outils), puis 0,11 à 0,29 s ; 10,9 s après l'arrêt du démon au bout de 2 min sans connexion |
+| Port réservé à l'écran | connexion au port 4243 depuis node-1 lui-même (`127.0.0.1`) et depuis node-2 par le maillage (`10.99.0.1`) | `Connection refused` dans les deux cas |
+| Compte et isolation | `/proc/<pid>/status` | UID 64255 (temporaire), `CapEff` 0x1000 (`CAP_NET_ADMIN` seul), `NoNewPrivs` 1, `Seccomp` 2 |
+| Note d'exposition | `systemd-analyze security` | 1,8 (OK) |
+| Adresses | inventaire et document de node-1 | 6 équipements, en IPv4 et en IPv6 ; `bat0` : `10.99.0.1`, `fd25:803c:29e7::1`, `fe80::ff:fe00:100` |
+| IPv6 entre équipements | `ping6` de `calc` (node-1) vers `calc` (node-3), par le maillage | 3/3, 8 à 35 ms |
+| Multicast à travers le maillage | `poste1` de node-2 abonné au flux de `cam1` de node-1 (1 Mbit/s, 150 s) | abonnement appris par node-1 sur `bat0.20` ; 11 889 datagrammes reçus sur 11 889, 0 % de pertes ; 162 dans le désordre (1,4 %) |
+| Même flux, dans le nœud | `poste1` de node-1 | 11 889 sur 11 889, 1 dans le désordre |
+| Unicast à travers le maillage | `calc` de node-1 vers `calc` de node-3 (VLAN 10, 2 Mbit/s, 150 s, deux sauts) | 24 036 sur 24 036, 0 % de pertes ; 117 dans le désordre (0,5 %) |
+| Câble d'un poste coupé | `ip link set trk-poste3 down`, puis `up` | abonnement retiré aussitôt ; de nouveau abonné en 10 s au plus (vérifié toutes les 5 s) : le switch interroge un port dès qu'il revient |
+| Poste qui quitte le flux | arrêt du récepteur de `poste1` | abonnement retiré en moins d'1 s (départ immédiat) |
+| Panne d'un nœud | arrêt brutal de la machine de node-3 | « ne répond plus à l'écran » 1 s après, « perdu » 7 s après, constaté par node-1, node-2 et node-4 dans une seule alerte |
+| Retour du nœud | `topology.sh add 3`, flux en cours | répond à l'écran 4 min 37 s après la relance ; « a rejoint » et « a redémarré » 6 min 05 s après ; aucune fausse alerte pour les autres nœuds |
+| Redémarrage de `meshd` | `systemctl stop meshd` sur node-3 pendant 30 s, puis `start` | 3 alertes : perdu, rejoint, redémarré (6 avant la correction ci-dessous) |
+| Synoptique | capture pendant les flux (image en tête de ce README) | `calc` de node-1 émet 2,0 Mbit/s et celui de node-3 reçoit 1,9 Mbit/s ; les caméras de node-1 émettent environ 1 Mbit/s ; `poste1` de node-2 reçoit le flux de `cam1` |
+
+- **Les émetteurs n'atteignaient pas leur débit** pendant la première minute, sous la charge de l'émulation : 850 kbit/s au lieu de 1 Mbit/s pour la vidéo, 1,64 au lieu de 2 Mbit/s pour la commande. Les récepteurs ont reçu tout ce qui a été envoyé.
+- **Les paquets de service du switch** (interrogations IGMP, toutes les 125 s) apparaissent à l'écran comme quelques dizaines de bit/s, sur tous les ports d'un nœud en même temps.
+
+**Quatre corrections trouvées en testant :**
+
+- **Le socket de `mesh-statusd` échouait au démarrage** (`Dependency failed`). `BindToDevice=eth0` le fait dépendre de la carte `eth0`, que systemd attend 90 s au plus ; sous émulation, c'était trop court. Le socket est maintenant lancé quand la carte apparaît (`WantedBy=sys-subsystem-net-devices-eth0.device`).
+- **Un programme par connexion était trop lent** (4,4 à 6,5 s sous émulation, dont environ 2,5 s pour le bac à sable de systemd) : remplacé par le démon, qui garde les sorties des outils 5 s.
+- **Fausses alertes « a rejoint »** : après un redémarrage de `meshd`, la table des pairs du nœud repart vide, et chaque pair redécouvert donnait une alerte. Corrigé par la règle des témoins à jour, avec deux tests.
+- **Avertissement `QIODevice::read … device not open`** : après un délai dépassé, la coupure de la connexion relisait un socket déjà fermé. Corrigé, avec un test qui échoue si l'avertissement revient.
+
 ## Limites
 
 - Tout est simulé sous QEMU, sur un seul PC : pas de radio ni de matériel réel pour l'instant.
@@ -497,12 +605,25 @@ Avec la QoS, la file des commandes a envoyé 15 paquets et celle de la vidéo 1 
 - Le switch est logiciel : chaque trame passe par le processeur du nœud, sans puce de commutation. Les flux n'ont été testés qu'à 1 Mbit/s, sous émulation.
 - La vidéo est simulée par des flux UDP à débit constant ; il n'y a ni caméra, ni codec, ni écran.
 - Les ports sont des paires veth, qui n'ont pas de débit propre : le débit d'un port est simulé par `htb` (1 Gbit/s), et la congestion du test par un port bridé à 1,5 Mbit/s.
-- Le multicast n'a été testé qu'à l'intérieur d'un nœud. À travers le trunk, seul l'unicast l'a été. Chaque nœud est querier de ses VLAN, et les switchs des nœuds se voient tous par le maillage : l'élection d'un seul querier entre eux n'a pas été vérifiée. Le snooping MLD (IPv6) n'a pas été testé.
+- Le multicast à travers le trunk n'a été testé qu'à l'étape 6, avec un seul abonné distant, à 1 Mbit/s. Chaque nœud est querier de ses VLAN, et les switchs des nœuds se voient tous par le maillage : l'élection d'un seul querier entre eux n'a pas été vérifiée. Le snooping MLD (IPv6) n'a pas été testé, alors que les équipements ont des adresses IPv6 depuis l'étape 6.
 - La QoS classe par port et par VLAN seulement, sans lire la priorité 802.1p ni le DSCP des trames. Les files sont à priorité stricte : un équipement qui inonderait le VLAN 10 bloquerait la vidéo, faute de limite de débit sur la file des commandes. Les files pondérées (`ets`) ne sont pas utilisées.
 - La priorité ne traverse pas le maillage : les trames du trunk portent la priorité 802.1p 0, et le nœud qui les reçoit les reclasse selon leur VLAN. Aucune file par priorité n'est configurée sur les liens du maillage.
 - Pas de spanning tree, d'agrégation de liens (LACP), de miroir de port (le noyau a `mirred`, mais rien n'est configuré) ni de limitation des diffusions.
 - Le routage entre nœuds n'est pas fait : les VLAN sont prolongés au niveau 2 à travers le maillage, et les réseaux annoncés dans le champ `subnets` de `meshd` ne sont pas encore routés. nftables est dans le noyau, mais aucun pare-feu n'est configuré.
 - Les équipements simulés n'existent que dans l'image de développement. Dans l'image principale, les ports `cmd-*`, `vid-*` et `trk-*` attendent de vraies interfaces portant ces noms.
+
+- Le lien entre l'écran et les nœuds est en clair : TCP sans authentification ni chiffrement. Le port n'écoute que sur la carte d'administration, que QEMU ne redirige que vers `127.0.0.1` du PC. L'authentification et le chiffrement de ce lien arrivent à l'étape 7.
+- Les ports `2300 + id` sont propres au banc de test (redirection de QEMU) ; sur du matériel, l'écran joindrait les nœuds par un réseau d'administration.
+- Les alertes sont déduites par l'écran depuis son lancement, et ne sont pas gardées ; elles ne portent que sur les nœuds, pas sur les ports. L'historique d'un nœud est dans `journalctl -u meshd`.
+- Une alerte est restée inexpliquée : pendant les flux, node-3 a vu node-2 perdu puis revenu 2 s plus tard, seul de cet avis. Son journal a été effacé par un redémarrage avant d'être lu.
+- L'écran reconnaît un nœud à sa MAC de maillage (`02:00:00:00:<id>:<voisin>`), une convention du banc de test.
+- Après 2 min sans connexion, `mesh-statusd` s'arrête. Le document suivant demande 10 à 15 s, et plus de 20 s sous la charge des flux : l'écran montre alors le nœud injoignable jusqu'à la réponse suivante.
+- `mesh-statusd` a besoin de `CAP_NET_ADMIN`, un droit large, pour lire les tables de BATMAN-adv.
+- Les adresses des équipements viennent de l'inventaire écrit au démarrage par `mesh-lan-sim`, pas d'une lecture en direct.
+- Le synoptique est pensé pour quatre nœuds, un par coin ; les suivants se placent au centre. La position simulée n'apparaît que dans les détails d'un nœud.
+- `meshview` n'a été essayé qu'avec le Qt 6.4 d'Ubuntu 24.04, sous WSLg.
+- À travers le maillage, 0,5 à 1,4 % des datagrammes arrivent dans le désordre, contre presque aucun dans un nœud. La cause n'a pas été vérifiée.
+- Les flux n'ont été mesurés qu'à 1 et 2 Mbit/s, pendant 150 s. Sous la charge des flux, ou les quatre ensemble juste après un build, les nœuds ont mis jusqu'à 4 min 37 s et 7 min 15 s à démarrer.
 
 ## Licence
 
