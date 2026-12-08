@@ -36,6 +36,24 @@ ApplicationWindow {
     readonly property color mutedColor: "#8a93a0"
     readonly property color infoColor: "#60a5fa"
 
+    // Couleur d'un rôle de port du switch, commune au synoptique et à la vue switch
+    function roleColor(role) {
+        return role === "commande" ? "#c084fc" : role === "vidéo" ? "#38bdf8"
+             : role === "trunk" ? "#2dd4bf" : "#94a3b8"
+    }
+    // Débit en octets par seconde, affiché en bit/s ; négatif : pas encore mesuré
+    function formatRate(bytesPerSecond) {
+        if (bytesPerSecond < 0)
+            return qsTr("mesure…")
+        // Seuils sur les valeurs arrondies : 999,6 kbit/s s'affiche « 1,0 Mbit/s »
+        const bits = bytesPerSecond * 8
+        if (Math.round(bits / 1e3) >= 1000)
+            return (bits / 1e6).toFixed(1).replace(".", ",") + " Mbit/s"
+        if (Math.round(bits) >= 1000)
+            return Math.round(bits / 1e3) + " kbit/s"
+        return Math.round(bits) + " bit/s"
+    }
+
     readonly property var nodes: supervisor.nodes
     property int selectedId: initialNode       // nœud choisi, commun à toutes les vues
     readonly property int reachableCount: nodes.filter(n => n.reachable).length
@@ -86,7 +104,7 @@ ApplicationWindow {
             id: tabs
             Layout.fillWidth: true
             currentIndex: initialTab
-            TabButton { text: qsTr("Carte") }
+            TabButton { text: qsTr("Synoptique") }
             TabButton { text: qsTr("Nœuds") }
             TabButton { text: qsTr("Switch et vidéo") }
             TabButton {
@@ -99,7 +117,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             currentIndex: tabs.currentIndex
 
-            MapView {
+            SynopticView {
                 nodes: window.nodes
                 links: supervisor.links
                 selectedId: window.selectedId

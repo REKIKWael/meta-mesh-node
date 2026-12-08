@@ -31,20 +31,6 @@ Item {
         return Object.values(byKey).sort((a, b) => a.group.localeCompare(b.group, undefined, {numeric: true}))
     }
 
-    function roleColor(role) {
-        return role === "commande" ? "#c084fc" : role === "vidéo" ? "#38bdf8"
-             : role === "trunk" ? "#2dd4bf" : "#94a3b8"
-    }
-    function formatRate(bytesPerSecond) {
-        if (bytesPerSecond < 0)
-            return qsTr("mesure…")
-        const bits = bytesPerSecond * 8
-        if (bits >= 1e6)
-            return (bits / 1e6).toFixed(1).replace(".", ",") + " Mbit/s"
-        if (bits >= 1e3)
-            return Math.round(bits / 1e3) + " kbit/s"
-        return Math.round(bits) + " bit/s"
-    }
     function vlanText(port) {
         if (port.vlans.length === 0)
             return "—"
@@ -102,7 +88,7 @@ Item {
             spacing: 12
             Repeater {
                 model: [[qsTr("Port"), 120], [qsTr("Équipement"), 150], [qsTr("Rôle"), 90],
-                        [qsTr("VLAN"), 130], [qsTr("État"), 60]]
+                        [qsTr("VLAN"), 160], [qsTr("État"), 60]]
                 Label {
                     required property var modelData
                     Layout.preferredWidth: modelData[1]
@@ -150,17 +136,17 @@ Item {
                             height: 20
                             radius: 10
                             color: "transparent"
-                            border.color: view.roleColor(modelData.role)
+                            border.color: window.roleColor(modelData.role)
                             Label {
                                 id: roleText
                                 anchors.centerIn: parent
                                 text: modelData.role
-                                color: view.roleColor(modelData.role)
+                                color: window.roleColor(modelData.role)
                                 font.pixelSize: 12
                             }
                         }
                     }
-                    Label { Layout.preferredWidth: 130; text: view.vlanText(modelData) }
+                    Label { Layout.preferredWidth: 160; text: view.vlanText(modelData) }
                     Label {
                         Layout.preferredWidth: 60
                         text: modelData.up ? qsTr("actif") : qsTr("coupé")
@@ -187,7 +173,7 @@ Item {
                             }
                             Label {
                                 Layout.preferredWidth: 130
-                                text: view.formatRate(modelData)
+                                text: window.formatRate(modelData)
                                 color: modelData > 0 ? palette.text : window.mutedColor
                                 font.pixelSize: 12
                             }
