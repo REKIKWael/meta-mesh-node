@@ -11,3 +11,5 @@ endfunction()
 
 meshview_add_test(tst_snapshot)
 meshview_add_test(tst_meshstate)
+meshview_add_test(tst_nodeclient)
+target_link_libraries(tst_nodeclient PRIVATE meshviewnet)

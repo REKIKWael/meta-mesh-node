@@ -12,18 +12,19 @@ class NodeClient : public QObject
 {
     Q_OBJECT
 public:
-    NodeClient(int id, const QString &host, quint16 port, QObject *parent = nullptr);
+    // Délai de réponse : le premier document d'un démon arrêté peut demander
+    // une quinzaine de secondes sous émulation (démarrage et premiers outils)
+    static constexpr int TimeoutMs = 20000;
+    static constexpr int MaxDocumentBytes = 4 << 20;
+
+    NodeClient(int id, const QString &host, quint16 port, QObject *parent = nullptr,
+               int timeoutMs = TimeoutMs);
 
     int id() const { return m_id; }
     QString endpoint() const { return m_host + u':' + QString::number(m_port); }
 
     // Lance une demande ; sans effet si la précédente n'est pas finie
     void poll();
-
-    // Délai de réponse : le premier document d'un démon arrêté peut demander
-    // une quinzaine de secondes sous émulation (démarrage et premiers outils)
-    static constexpr int TimeoutMs = 20000;
-    static constexpr int MaxDocumentBytes = 4 << 20;
 
 signals:
     void received(int id, const QByteArray &document);

@@ -21,9 +21,15 @@ qt_add_library(meshviewcore STATIC
 target_include_directories(meshviewcore PUBLIC src)
 target_link_libraries(meshviewcore PUBLIC Qt6::Core)
 
+# Dialogue avec mesh-statusd (une connexion TCP par relevé), testé à part
+qt_add_library(meshviewnet STATIC
+    src/nodeclient.cpp src/nodeclient.h
+)
+target_include_directories(meshviewnet PUBLIC src)
+target_link_libraries(meshviewnet PUBLIC Qt6::Network)
+
 qt_add_executable(meshview
     src/main.cpp
-    src/nodeclient.cpp src/nodeclient.h
     src/supervisor.cpp src/supervisor.h
 )
 # Qt 6.4 n'a pas loadFromModule : main.cpp charge qrc:/MeshView/qml/Main.qml
@@ -33,7 +39,7 @@ qt_add_qml_module(meshview
     QML_FILES qml/Main.qml qml/SynopticView.qml qml/NodesView.qml qml/SwitchView.qml qml/AlertsView.qml
 )
 target_compile_definitions(meshview PRIVATE MESHVIEW_VERSION="${PROJECT_VERSION}")
-target_link_libraries(meshview PRIVATE meshviewcore Qt6::Network Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(meshview PRIVATE meshviewcore meshviewnet Qt6::Quick Qt6::QuickControls2)
 
 # Tests unitaires (Qt Test) : cmake -DMESHVIEW_TESTS=ON, puis ctest
 option(MESHVIEW_TESTS "Compiler les tests unitaires" OFF)

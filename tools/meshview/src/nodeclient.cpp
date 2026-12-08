@@ -2,25 +2,31 @@
 
 #include <utility>
 
-NodeClient::NodeClient(int id, const QString &host, quint16 port, QObject *parent)
+NodeClient::NodeClient(int id, const QString &host, quint16 port, QObject *parent, int timeoutMs)
     : QObject(parent)
     , m_id(id)
     , m_host(host)
     , m_port(port)
 {
     m_timeout.setSingleShot(true);
-    m_timeout.setInterval(TimeoutMs);
+    m_timeout.setInterval(timeoutMs);
     connect(&m_timeout, &QTimer::timeout, this, [this] {
-        finish(QStringLiteral("pas de réponse en %1 s").arg(TimeoutMs / 1000));
+        finish(QStringLiteral("pas de réponse en %1 s").arg(m_timeout.interval() / 1000.0));
     });
 
+    // Les gestionnaires ignorent le socket hors d'une demande : finish() le coupe
+    // par abort(), qui émet aussitôt disconnected sur un socket déjà fermé
     connect(&m_socket, &QTcpSocket::readyRead, this, [this] {
+        if (!m_busy)
+            return;
         m_buffer += m_socket.readAll();
         if (m_buffer.size() > MaxDocumentBytes)
             finish(QStringLiteral("document trop gros"));
     });
     // Le nœud ferme la connexion une fois le document envoyé
     connect(&m_socket, &QTcpSocket::disconnected, this, [this] {
+        if (!m_busy)
+            return;
         m_buffer += m_socket.readAll();
         finish(m_buffer.isEmpty() ? QStringLiteral("connexion fermée sans données") : QString());
     });
