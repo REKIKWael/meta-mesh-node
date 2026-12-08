@@ -34,6 +34,27 @@ def charger(fichier):
     return docs
 
 
+ULA = "fd25:803c:29e7"  # préfixe IPv6 du maillage (node-identity, étape 3)
+
+
+def inventaire(noeud):
+    """Équipements de mesh-lan-sim et leurs adresses sur le nœud (image de dev)."""
+    n = noeud
+
+    def adresses(vlan, k):
+        return [f"10.{vlan}.{n}.{k}/16", f"{ULA}:{vlan}::{n}:{k}/64"]
+
+    return [
+        {"device": "cam1", "port": "vid-cam1", "addresses": adresses(20, 1)},
+        {"device": "cam2", "port": "vid-cam2", "addresses": adresses(20, 2)},
+        {"device": "calc", "port": "cmd-calc", "addresses": adresses(10, 1)},
+    ] + [
+        {"device": f"poste{k}", "port": f"trk-poste{k}",
+         "addresses": adresses(10, 10 + k) + adresses(20, 10 + k)}
+        for k in (1, 2, 3)
+    ]
+
+
 class Rejeu:
     def __init__(self, docs, panne):
         self.docs = docs
@@ -46,6 +67,15 @@ class Rejeu:
     def document(self, noeud):
         t = time.monotonic() - self.debut
         doc = copy.deepcopy(self.docs[noeud])
+
+        # Adresses du nœud et inventaire : absents des échantillons, relevés
+        # avant qu'ils existent ; ceux que donnent node-identity et mesh-lan-sim
+        doc.setdefault("addresses", [
+            {"family": "inet", "local": f"10.99.0.{noeud}", "prefixlen": 24, "scope": "global"},
+            {"family": "inet6", "local": f"{ULA}::{noeud}", "prefixlen": 64, "scope": "global"},
+            {"family": "inet6", "local": f"fe80::ff:fe00:{noeud}00", "prefixlen": 64, "scope": "link"},
+        ])
+        doc.setdefault("devices", inventaire(noeud))
 
         # Sorties des outils : relevées toutes les RELEVE secondes
         t_releve = RELEVE * int(t // RELEVE)

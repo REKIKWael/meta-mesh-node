@@ -71,12 +71,15 @@ void StatusServer::onToolsFinished(const ToolOutputs &outputs)
 
 void StatusServer::answer(QTcpSocket *socket)
 {
-    QByteArray peers;
-    QFile file(m_options.peersPath);
-    if (file.open(QIODevice::ReadOnly))
-        peers = file.read(1 << 20);             // 1 Mo au plus
+    // Fichier absent (meshd arrêté, image sans équipements simulés) : texte vide
+    const auto readFile = [](const QString &path, qint64 maxBytes) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.read(maxBytes) : QByteArray();
+    };
+    const QByteArray peers = readFile(m_options.peersPath, 1 << 20);        // 1 Mo au plus
+    const QByteArray devices = readFile(m_options.devicesPath, 64 << 10);   // 64 Ko au plus
 
-    socket->write(buildDocument(m_identity.id, m_identity.name, peers,
+    socket->write(buildDocument(m_identity.id, m_identity.name, peers, devices,
                                 m_cache.outputs(), m_cache.ageMs(m_clock.elapsed())));
     socket->disconnectFromHost();               // après l'envoi de tout le document
 }

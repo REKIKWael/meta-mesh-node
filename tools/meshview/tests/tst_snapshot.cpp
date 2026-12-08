@@ -1,6 +1,7 @@
 #include "samples.h"
 #include "snapshot.h"
 
+#include <QJsonArray>
 #include <QTest>
 
 // Lecture d'un document de nœud, sur les documents réels et sur des cas limites
@@ -102,6 +103,42 @@ private slots:
         QCOMPARE(n.subscriptions.size(), 2);
         for (const Subscription &s : n.subscriptions)
             QCOMPARE(s.port, QStringLiteral("bat0.20"));
+    }
+
+    void addressesAndInventory()
+    {
+        // Champs ajoutés à l'étape 6.7 : adresses de bat0 et inventaire des équipements
+        QJsonObject doc = loadSamples().at(0).doc;
+        doc.insert(u"addresses", QJsonArray{
+            QJsonObject{{QStringLiteral("family"), QStringLiteral("inet")}, {QStringLiteral("local"), QStringLiteral("10.99.0.1")},
+                        {QStringLiteral("prefixlen"), 24}, {QStringLiteral("scope"), QStringLiteral("global")}},
+            QJsonObject{{QStringLiteral("family"), QStringLiteral("inet6")}},           // sans adresse : écartée
+        });
+        doc.insert(u"devices", QJsonArray{
+            QJsonObject{{QStringLiteral("device"), QStringLiteral("poste1")}, {QStringLiteral("port"), QStringLiteral("trk-poste1")},
+                        {QStringLiteral("addresses"), QJsonArray{QStringLiteral("10.10.1.11/16"), QStringLiteral("10.20.1.11/16")}}},
+            QJsonObject{{QStringLiteral("device"), QStringLiteral("x")}, {QStringLiteral("port"), QStringLiteral("absent")},
+                        {QStringLiteral("addresses"), QJsonArray{QStringLiteral("10.0.0.1/8")}}},       // port inconnu : ignoré
+        });
+        const NodeSnapshot n = parse(doc);
+        QCOMPARE(n.addresses.size(), 1);
+        QCOMPARE(n.addresses.first().local, QStringLiteral("10.99.0.1"));
+        QCOMPARE(n.addresses.first().prefixLength, 24);
+        for (const Port &p : n.ports) {
+            if (p.name == u"trk-poste1")
+                QCOMPARE(p.addresses, QStringList({QStringLiteral("10.10.1.11/16"), QStringLiteral("10.20.1.11/16")}));
+            else
+                QVERIFY2(p.addresses.isEmpty(), qPrintable(p.name));
+        }
+    }
+
+    void oldDocumentWithoutAddresses()
+    {
+        // Les échantillons relevés avant l'étape 6.7 n'ont ni adresses ni inventaire
+        const NodeSnapshot n = parse(loadSamples().at(0).doc);
+        QVERIFY(n.addresses.isEmpty());
+        for (const Port &p : n.ports)
+            QVERIFY(p.addresses.isEmpty());
     }
 
     void rejects_data()

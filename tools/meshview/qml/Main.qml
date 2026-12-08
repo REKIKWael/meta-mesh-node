@@ -5,8 +5,8 @@ import QtQuick.Layouts
 // Fenêtre principale : bandeau de synthèse, puis un onglet par vue
 ApplicationWindow {
     id: window
-    width: 1200
-    height: 760
+    width: 1440
+    height: 900
     visible: true
     title: qsTr("meshview — supervision du maillage")
 

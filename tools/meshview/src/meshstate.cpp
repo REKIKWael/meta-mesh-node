@@ -324,3 +324,9 @@ QList<Subscription> MeshState::subscriptions(int id) const
     const auto it = m_entries.constFind(id);
     return it == m_entries.cend() ? QList<Subscription>() : it->snapshot.subscriptions;
 }
+
+QList<NodeAddress> MeshState::addresses(int id) const
+{
+    const auto it = m_entries.constFind(id);
+    return it == m_entries.cend() ? QList<NodeAddress>() : it->snapshot.addresses;
+}

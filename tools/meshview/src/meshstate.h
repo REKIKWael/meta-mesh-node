@@ -76,6 +76,7 @@ public:
     QList<Link> links(qint64 nowMs) const;
     QList<PortStatus> ports(int id) const;
     QList<Subscription> subscriptions(int id) const;
+    QList<NodeAddress> addresses(int id) const;
     const QList<Alert> &alerts() const { return m_alerts; }    // la plus récente en premier
     // Acquitte toutes les alertes présentes ; un nouveau témoin d'une alerte
     // acquittée ne la fait pas revenir. Retourne le nombre d'alertes acquittées.

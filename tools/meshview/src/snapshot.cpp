@@ -105,6 +105,40 @@ QList<Subscription> readSubscriptions(const QJsonArray &mdb)
 
 }   // namespace
 
+QList<NodeAddress> readAddresses(const QJsonArray &addresses)
+{
+    QList<NodeAddress> list;
+    for (const QJsonValue &v : addresses) {
+        const QJsonObject o = v.toObject();
+        NodeAddress a;
+        a.family = o.value(u"family").toString();
+        a.local = o.value(u"local").toString();
+        a.prefixLength = o.value(u"prefixlen").toInt();
+        a.scope = o.value(u"scope").toString();
+        if (!a.family.isEmpty() && !a.local.isEmpty())
+            list.append(a);
+    }
+    return list;
+}
+
+// Inventaire des équipements : les adresses de chacun vont au port qui le relie
+void applyInventory(QList<Port> &ports, const QJsonArray &devices)
+{
+    for (const QJsonValue &v : devices) {
+        const QJsonObject o = v.toObject();
+        const QString port = o.value(u"port").toString();
+        for (Port &p : ports) {
+            if (p.name != port)
+                continue;
+            p.addresses.clear();
+            for (const QJsonValue &a : o.value(u"addresses").toArray()) {
+                if (a.isString())
+                    p.addresses.append(a.toString());
+            }
+        }
+    }
+}
+
 std::optional<NodeSnapshot> NodeSnapshot::fromJson(const QByteArray &json, QString *error)
 {
     QJsonParseError parseError;
@@ -141,7 +175,9 @@ std::optional<NodeSnapshot> NodeSnapshot::fromJson(const QByteArray &json, QStri
     }
 
     s.neighbors = readNeighbors(root.value(u"originators").toArray());
+    s.addresses = readAddresses(root.value(u"addresses").toArray());
     s.ports = readPorts(root.value(u"ports").toArray(), root.value(u"vlans").toArray());
+    applyInventory(s.ports, root.value(u"devices").toArray());
     s.subscriptions = readSubscriptions(root.value(u"mdb").toArray());
     return s;
 }

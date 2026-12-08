@@ -16,13 +16,14 @@ Item {
     signal nodeSelected(int id)
 
     // Dimensions d'un panneau, avant mise à l'échelle
-    readonly property real panelWidth: 344
+    // Les cases des équipements sont assez larges pour une adresse IPv6 complète
+    readonly property real panelWidth: 448
     readonly property real pad: 12
     readonly property real headerHeight: 40
-    readonly property real deviceWidth: 92
-    readonly property real deviceHeight: 54
+    readonly property real deviceWidth: 166
+    readonly property real deviceHeight: 68
     readonly property real rowGap: 8
-    readonly property real switchWidth: 78
+    readonly property real switchWidth: 64
 
     readonly property var sorted: nodes.slice().sort((a, b) => a.id - b.id)
     // Ports de chaque nœud, relus à chaque publication (toutes les secondes)
@@ -64,6 +65,17 @@ Item {
     function rows(id) { return Math.max(3, leftDevices(id).length, rightDevices(id).length) }
     function contentHeight(id) { return rows(id) * deviceHeight + (rows(id) - 1) * rowGap }
     function panelHeight(id) { return headerHeight + contentHeight(id) + pad }
+
+    // Adresse IPv6 (ULA) du nœud sur bat0, lue sur le nœud ; vide s'il ne l'envoie pas
+    function nodeIpv6(id) {
+        const d = details[id]
+        const a = d ? d.addresses.find(x => x.family === "inet6" && x.scope === "global") : undefined
+        return a ? a.local : ""
+    }
+    // Adresses IPv6 d'un équipement, sans la longueur du préfixe (/64 pour tout le VLAN)
+    function deviceIpv6(port) {
+        return port.addresses.filter(a => a.includes(":")).map(a => a.split("/")[0])
+    }
 
     function deviceKind(role) {
         return role === "vidéo" ? qsTr("caméra") : role === "commande" ? qsTr("calculateur")
@@ -220,13 +232,23 @@ Item {
                                 visible: panel.modelData.id === syn.selectedId
                             }
 
-                            // En-tête : nom et état du nœud
-                            Label {
+                            // En-tête : nom, adresse et état du nœud
+                            Row {
                                 x: syn.pad
                                 y: 10
-                                text: panel.modelData.name
-                                font.pixelSize: 15
-                                font.bold: true
+                                spacing: 10
+                                Label {
+                                    text: panel.modelData.name
+                                    font.pixelSize: 15
+                                    font.bold: true
+                                }
+                                Label {
+                                    anchors.baseline: parent.children[0].baseline
+                                    text: syn.nodeIpv6(panel.modelData.id)
+                                    font.family: "monospace"
+                                    font.pixelSize: 12
+                                    color: window.mutedColor
+                                }
                             }
                             Label {
                                 anchors.right: parent.right
@@ -327,27 +349,44 @@ Item {
                                         border.color: modelData.up ? window.roleColor(modelData.role) : window.badColor
                                         border.width: 1.5
 
+                                        // Nom et type, puis adresses, puis trafic
+                                        Label {
+                                            x: 8
+                                            y: 5
+                                            text: device.modelData.device
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                        }
+                                        Label {
+                                            anchors.right: parent.right
+                                            anchors.rightMargin: 6
+                                            y: 6
+                                            text: syn.deviceKind(device.modelData.role)
+                                            color: window.roleColor(device.modelData.role)
+                                            font.pixelSize: 10
+                                        }
                                         Column {
-                                            anchors.fill: parent
-                                            anchors.margins: 5
-                                            anchors.leftMargin: 8
-                                            spacing: 1
-                                            Label {
-                                                text: device.modelData.device
-                                                font.pixelSize: 12
-                                                font.bold: true
+                                            x: 8
+                                            y: 22
+                                            Repeater {
+                                                model: syn.deviceIpv6(device.modelData)
+                                                Label {
+                                                    required property string modelData
+                                                    text: modelData
+                                                    font.family: "monospace"
+                                                    font.pixelSize: 10
+                                                    color: palette.text
+                                                }
                                             }
-                                            Label {
-                                                text: syn.deviceKind(device.modelData.role)
-                                                color: window.roleColor(device.modelData.role)
-                                                font.pixelSize: 11
-                                            }
-                                            Label {
-                                                text: syn.trafficText(device.modelData)
-                                                color: !device.modelData.up ? window.badColor
-                                                     : device.busy ? window.infoColor : window.mutedColor
-                                                font.pixelSize: 10
-                                            }
+                                        }
+                                        Label {
+                                            x: 8
+                                            anchors.bottom: parent.bottom
+                                            anchors.bottomMargin: 4
+                                            text: syn.trafficText(device.modelData)
+                                            color: !device.modelData.up ? window.badColor
+                                                 : device.busy ? window.infoColor : window.mutedColor
+                                            font.pixelSize: 10
                                         }
                                     }
                                 }

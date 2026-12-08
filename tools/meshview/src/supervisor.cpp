@@ -147,6 +147,16 @@ QVariantMap Supervisor::nodeDetail(int id) const
             {QStringLiteral("pvid"), p.port.pvid},
             {QStringLiteral("rxRate"), p.rxRate},
             {QStringLiteral("txRate"), p.txRate},
+            {QStringLiteral("addresses"), p.port.addresses},
+        });
+    }
+    QVariantList addresses;
+    for (const NodeAddress &a : m_state.addresses(id)) {
+        addresses.append(QVariantMap{
+            {QStringLiteral("family"), a.family},
+            {QStringLiteral("local"), a.local},
+            {QStringLiteral("prefixLength"), a.prefixLength},
+            {QStringLiteral("scope"), a.scope},
         });
     }
     QVariantList subscriptions;
@@ -157,5 +167,6 @@ QVariantMap Supervisor::nodeDetail(int id) const
             {QStringLiteral("vlan"), s.vlan},
         });
     }
-    return {{QStringLiteral("ports"), ports}, {QStringLiteral("subscriptions"), subscriptions}};
+    return {{QStringLiteral("ports"), ports}, {QStringLiteral("subscriptions"), subscriptions},
+            {QStringLiteral("addresses"), addresses}};
 }

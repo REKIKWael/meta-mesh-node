@@ -8,52 +8,98 @@
 #   cmd-*  port d'accès du VLAN 10 (commande)
 #   trk-*  port trunk, VLAN 10 et 20 étiquetés
 #
-# Adresses : 10.<VLAN>.<nœud>.<n>/16, un seul réseau IP par VLAN pour tout le maillage.
+# Adresses : un seul réseau par VLAN pour tout le maillage, en double pile :
+#   IPv4 10.<VLAN>.<nœud>.<n>/16
+#   IPv6 <préfixe ULA du maillage>:<VLAN>::<nœud>:<n>/64, par exemple
+#        fd25:803c:29e7:20::1:1 pour cam1 de node-1 (le préfixe est celui que
+#        node-identity donne à bat0 ; sans lui, les équipements restent en IPv4)
+#
+# Inventaire : au démarrage, la liste des équipements, de leur port et de leurs
+# adresses (relevées dans chaque espace de noms) est écrite dans INVENTORY, que
+# mesh-statusd transmet à l'écran de supervision. Un switch de niveau 2 ne
+# connaît pas les adresses IP des équipements : cet inventaire en tient lieu.
 #
 # Usage : mesh-lan-sim start | stop | status
 set -eu
 
 # Équipement:port du switch
 DEVICES="cam1:vid-cam1 cam2:vid-cam2 calc:cmd-calc poste1:trk-poste1 poste2:trk-poste2 poste3:trk-poste3"
+INVENTORY=/run/mesh-lan-sim/devices.json
+
+# Préfixe IPv6 ULA du maillage (fd25:803c:29e7), lu dans la configuration de bat0
+# que node-identity écrit avant le démarrage de networkd (étape 3) ; vide sinon
+ula_prefix() {
+    sed -n 's|^Address=\(fd[0-9a-f:]*\)::[0-9a-f]*/64$|\1|p' \
+        /run/systemd/network/50-bat0.network.d/*.conf 2> /dev/null | head -n 1
+}
+
+# Adresse IPv6 d'un équipement : <préfixe>:<VLAN>::<nœud>:<n>/64, ou rien sans préfixe.
+# nodad : unique par construction, comme celles des nœuds, et utilisable aussitôt
+add_ipv6() {          # add_ipv6 <équipement> <interface> <VLAN> <n>
+    [ -n "$ula" ] || return 0
+    ip -n "$1" addr add "$ula:$3::$n:$4/64" dev "$2" nodad
+}
 
 # Équipement sur un port d'accès : une seule interface, sans étiquette VLAN
-add_access() {        # add_access <équipement> <port du switch> <adresse/masque>
+add_access() {        # add_access <équipement> <port du switch> <VLAN> <n>
     ip netns add "$1"
     ip link add "$2" type veth peer name eth0 netns "$1"
     ip -n "$1" link set lo up
-    ip -n "$1" addr add "$3" dev eth0
+    ip -n "$1" addr add "10.$3.$n.$4/16" dev eth0
+    add_ipv6 "$1" eth0 "$3" "$4"
     ip -n "$1" link set eth0 up
     ip -n "$1" route add 224.0.0.0/4 dev eth0       # destination du multicast
 }
 
 # Équipement sur un port trunk : une interface étiquetée par VLAN (eth0.10, eth0.20)
-add_trunk() {         # add_trunk <équipement> <port> <adresse VLAN 10> <adresse VLAN 20>
+add_trunk() {         # add_trunk <équipement> <port> <n>
     ip netns add "$1"
     ip link add "$2" type veth peer name eth0 netns "$1"
     ip -n "$1" link set lo up
     ip -n "$1" link set eth0 up
     for vlan in 10 20; do
         ip -n "$1" link add link eth0 name "eth0.$vlan" type vlan id "$vlan"
+        ip -n "$1" addr add "10.$vlan.$n.$3/16" dev "eth0.$vlan"
+        add_ipv6 "$1" "eth0.$vlan" "$vlan" "$3"
+        ip -n "$1" link set "eth0.$vlan" up
     done
-    ip -n "$1" addr add "$3" dev eth0.10
-    ip -n "$1" addr add "$4" dev eth0.20
-    ip -n "$1" link set eth0.10 up
-    ip -n "$1" link set eth0.20 up
     ip -n "$1" route add 224.0.0.0/4 dev eth0.20    # la vidéo multicast est sur le VLAN 20
+}
+
+# Une ligne JSON : [{"device":…,"port":…,"addresses":["10.20.1.1/16",…]},…]
+# Écrite sous un autre nom puis renommée : un lecteur ne la voit jamais à moitié
+write_inventory() {
+    mkdir -p "${INVENTORY%/*}"
+    {
+        printf '['
+        sep=''
+        for entry in $DEVICES; do
+            dev=${entry%%:*}
+            addresses=$(ip -n "$dev" -o addr show scope global |
+                        awk '{ printf "%s\"%s\"", (n++ ? "," : ""), $4 }')
+            printf '%s{"device":"%s","port":"%s","addresses":[%s]}' "$sep" "$dev" "${entry#*:}" "$addresses"
+            sep=','
+        done
+        printf ']\n'
+    } > "$INVENTORY.tmp"
+    mv "$INVENTORY.tmp" "$INVENTORY"
 }
 
 start() {
     . /run/node-identity/env                        # NODE_ID, NODE_NAME
     n=$NODE_ID
-    add_access cam1   vid-cam1   "10.20.$n.1/16"    # sources vidéo
-    add_access cam2   vid-cam2   "10.20.$n.2/16"
-    add_access calc   cmd-calc   "10.10.$n.1/16"    # calculateur (commande)
-    add_trunk  poste1 trk-poste1 "10.10.$n.11/16" "10.20.$n.11/16"   # postes d'affichage
-    add_trunk  poste2 trk-poste2 "10.10.$n.12/16" "10.20.$n.12/16"
-    add_trunk  poste3 trk-poste3 "10.10.$n.13/16" "10.20.$n.13/16"
+    ula=$(ula_prefix)
+    add_access cam1   vid-cam1   20 1               # sources vidéo : 10.20.N.1, <préfixe>:20::N:1
+    add_access cam2   vid-cam2   20 2
+    add_access calc   cmd-calc   10 1               # calculateur (commande)
+    add_trunk  poste1 trk-poste1 11                 # postes d'affichage, dans les deux VLAN
+    add_trunk  poste2 trk-poste2 12
+    add_trunk  poste3 trk-poste3 13
+    write_inventory
 }
 
 stop() {
+    rm -f "$INVENTORY"
     for entry in $DEVICES; do
         # Supprimer la paire veth d'abord : c'est immédiat, alors que la suppression
         # d'un espace de noms est différée par le noyau (un start juste après
@@ -67,7 +113,7 @@ status() {
     for entry in $DEVICES; do
         dev=${entry%%:*}
         if [ -e "/run/netns/$dev" ]; then
-            ip -n "$dev" -4 -br addr show | grep -v "^lo " | sed "s/^/$dev  /"
+            ip -n "$dev" -br addr show | grep -v "^lo " | sed "s/^/$dev  /"
         else
             echo "$dev  absent"
         fi

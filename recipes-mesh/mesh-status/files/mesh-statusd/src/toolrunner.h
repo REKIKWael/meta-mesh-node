@@ -6,7 +6,7 @@
 #include <QProcess>
 #include <QTimer>
 
-// Lance l'un après l'autre les trois outils qui décrivent le nœud, puis émet
+// Lance l'un après l'autre les quatre outils qui décrivent le nœud, puis émet
 // finished(). Un outil absent, en échec ou trop long (5 s) laisse une sortie
 // vide : buildDocument() la remplace par [].
 class ToolRunner : public QObject

@@ -16,12 +16,13 @@ class QTcpSocket;
 
 struct ServerOptions {
     QString peersPath = QStringLiteral("/run/meshd/peers.json");
+    QString devicesPath = QStringLiteral("/run/mesh-lan-sim/devices.json");
     qint64 refreshMs = 5000;        // âge maximal des sorties des outils
     qint64 idleExitMs = 120000;     // arrêt après ce délai sans connexion (0 : jamais)
 };
 
 // Répond à chaque connexion par un document JSON (voir document.h), puis la ferme.
-// peers.json est relu à chaque fois ; les outils ne sont relancés que si leurs
+// peers.json et l'inventaire des équipements sont relus à chaque fois ; les outils ne sont relancés que si leurs
 // sorties ont plus de refreshMs. Pendant qu'ils tournent, on répond avec les
 // sorties précédentes : seule la toute première connexion attend les outils.
 class StatusServer : public QObject

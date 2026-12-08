@@ -12,11 +12,12 @@ struct Command {
     QByteArray input;           // écrit sur l'entrée standard de l'outil
 };
 
-// Les trois outils, dans l'ordre de ToolOutputs
+// Les quatre outils, dans l'ordre de ToolOutputs
 const Command Commands[] = {
     {"batctl", {"meshif", "bat0", "oj"}, {}},
     {"bridge", {"-j", "-batch", "-"}, "vlan show\nmdb show\n"},
     {"ip", {"-j", "-s", "link", "show", "master", "br0"}, {}},
+    {"ip", {"-j", "addr", "show", "dev", "bat0"}, {}},
 };
 constexpr int StepCount = int(std::size(Commands));
 constexpr int TimeoutMs = 5000;
@@ -74,6 +75,7 @@ void ToolRunner::stepDone(bool ok)
     case 0: m_outputs.originators = output; break;
     case 1: m_outputs.bridge = output; break;
     case 2: m_outputs.ports = output; break;
+    case 3: m_outputs.addresses = output; break;
     }
 
     if (++m_step < StepCount) {

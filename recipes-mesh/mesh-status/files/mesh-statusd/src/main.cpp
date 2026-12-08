@@ -47,6 +47,9 @@ int main(int argc, char *argv[])
     const QCommandLineOption peersOpt(QStringLiteral("peers"),
         QStringLiteral("Fichier d'état de meshd."), QStringLiteral("fichier"),
         QStringLiteral("/run/meshd/peers.json"));
+    const QCommandLineOption devicesOpt(QStringLiteral("devices"),
+        QStringLiteral("Inventaire des équipements du switch (mesh-lan-sim)."), QStringLiteral("fichier"),
+        QStringLiteral("/run/mesh-lan-sim/devices.json"));
     const QCommandLineOption identityOpt(QStringLiteral("identity"),
         QStringLiteral("Identité du nœud."), QStringLiteral("fichier"),
         QStringLiteral("/run/node-identity/env"));
@@ -59,11 +62,12 @@ int main(int argc, char *argv[])
     const QCommandLineOption listenOpt(QStringLiteral("listen"),
         QStringLiteral("Sans systemd : écouter sur 127.0.0.1, à ce port (essais)."),
         QStringLiteral("port"));
-    parser.addOptions({peersOpt, identityOpt, refreshOpt, idleOpt, listenOpt});
+    parser.addOptions({peersOpt, devicesOpt, identityOpt, refreshOpt, idleOpt, listenOpt});
     parser.process(app);
 
     ServerOptions options;
     options.peersPath = parser.value(peersOpt);
+    options.devicesPath = parser.value(devicesOpt);
     options.refreshMs = qint64(parser.value(refreshOpt).toDouble() * 1000);
     options.idleExitMs = qint64(parser.value(idleOpt).toDouble() * 1000);
     if (options.refreshMs < 0 || options.idleExitMs < 0) {

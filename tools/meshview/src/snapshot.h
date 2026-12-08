@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QStringView>
 
 #include <optional>
@@ -41,6 +42,15 @@ struct Port {
     bool up = false;
     quint64 rxBytes = 0;            // reçus par le switch sur ce port
     quint64 txBytes = 0;            // envoyés par le switch sur ce port
+    QStringList addresses;          // adresses de l'équipement branché (inventaire), « 10.20.1.1/16 »
+};
+
+// Adresse du nœud sur bat0
+struct NodeAddress {
+    QString family;                 // inet, inet6
+    QString local;                  // 10.99.0.1, fd…::1, fe80::…
+    int prefixLength = 0;
+    QString scope;                  // global, link
 };
 
 // Abonnement multicast appris par le switch (IGMP snooping)
@@ -56,6 +66,7 @@ struct NodeSnapshot {
     QString name;
     qint64 toolsAgeMs = -1;         // âge des sorties de batctl, bridge et ip
     bool meshdAvailable = false;
+    QList<NodeAddress> addresses;   // vide si le nœud ne les envoie pas
     QList<PeerView> peers;
     QList<Neighbor> neighbors;
     QList<Port> ports;
